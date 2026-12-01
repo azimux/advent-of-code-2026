@@ -1,0 +1,13 @@
+#!/usr/bin/env ruby
+
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
+
+raw_input = File.read(input_filename)
+ids = raw_input.split.map(&:to_i)
+
+id_to_freq = ids.group_by(&:itself).transform_values(&:size)
+
+three_most_frequent = id_to_freq.to_a.sort_by(&:last).take(3).map(&:first)
+
+pp three_most_frequent.inject(:*)

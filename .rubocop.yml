@@ -1,0 +1,15 @@
+AllCops:
+  TargetRubyVersion: 4.0
+  NewCops: enable
+
+inherit_gem:
+  foobara-rubocop-rules:
+    - rules/*
+
+Naming/FileName:
+  inherit_mode:
+    merge:
+      - Exclude
+
+Style/TallyMethod:
+  Enabled: false

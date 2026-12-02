@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+
+class Robot
+  attr_accessor :distance_walked, :current_color
+
+  def initialize
+    self.distance_walked = -1
+    step
+  end
+
+  def walk(instructions)
+    instructions.chars.each { walk_to(it) }
+  end
+
+  private
+
+  def walk_to(target_color)
+    step
+    step until current_color == target_color
+  end
+
+  def step
+    self.current_color = color_path.next
+    self.distance_walked += 1
+  end
+
+  def color_path
+    @color_path ||= Enumerator.new do |yielder|
+      loop do
+        "roygbv".chars.each { yielder << it }
+      end
+    end
+  end
+end
+
+input_filename = "input.txt"
+# input_filename = "test_input1.txt"
+# input_filename = "test_input2.txt"
+# input_filename = "test_input3.txt"
+
+instructions = File.read(input_filename).strip
+
+robot = Robot.new
+
+robot.walk(instructions)
+
+puts robot.distance_walked

@@ -1,10 +1,68 @@
 #!/usr/bin/env ruby
 
-# input_filename = "input.txt"
-input_filename = "test_input1.txt"
+class TreeMap
+  class Row
+    attr_accessor :tree_row
+
+    def initialize(tree_row)
+      self.tree_row = tree_row
+    end
+
+    def tree_indices
+      result = []
+
+      tree_row.each_char.with_index do |point, index|
+        result << index if point == "#"
+      end
+
+      result
+    end
+
+    def tree?(index) = tree_row[index] == "#"
+  end
+
+  attr_accessor :rows
+
+  def initialize(tree_map_text)
+    self.rows = tree_map_text.split
+  end
+
+  def squares_count
+    count = 0
+
+    rows.each.with_index do |top_row, y1|
+      top_row = Row.new(top_row)
+
+      columns = top_row.tree_indices
+
+      columns.each.with_index do |x1, x1_index|
+        columns[(x1_index + 1)..].each do |x2|
+          square_length = x2 - x1
+          bottom_row = self[y1 + square_length]
+          next unless bottom_row
+
+          count += 1 if bottom_row.tree?(x1) && bottom_row.tree?(x2)
+        end
+      end
+    end
+
+    count
+  end
+
+  def [](row_index)
+    row_data = rows[row_index]
+
+    Row.new(row_data) if row_data
+  end
+end
+
+input_filename = "input.txt"
+# input_filename = "test_input1.txt"
 # input_filename = "test_input2.txt"
 # input_filename = "test_input3.txt"
 
-tree_map = File.read(input_filename).strip
+tree_data = File.read(input_filename).strip
 
-puts tree_map
+tree_map = TreeMap.new(tree_data)
+
+puts tree_map.squares_count

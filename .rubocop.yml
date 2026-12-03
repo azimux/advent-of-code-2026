@@ -13,3 +13,6 @@ Naming/FileName:
 
 Style/TallyMethod:
   Enabled: false
+
+Naming/MethodParameterName:
+  Enabled: false

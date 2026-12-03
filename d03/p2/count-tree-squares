@@ -1,26 +1,6 @@
 #!/usr/bin/env ruby
 
 class TreeMap
-  class Row
-    attr_accessor :tree_row
-
-    def initialize(tree_row)
-      self.tree_row = tree_row
-    end
-
-    def tree_indices
-      result = []
-
-      tree_row.each_char.with_index do |point, index|
-        result << index if point == "#"
-      end
-
-      result
-    end
-
-    def tree?(index) = tree_row[index] == "#"
-  end
-
   attr_accessor :rows
 
   def initialize(tree_map_text)
@@ -30,18 +10,23 @@ class TreeMap
   def squares_count
     count = 0
 
-    rows.each.with_index do |top_row, y1|
-      top_row = Row.new(top_row)
+    0.upto(last_row_index) do |y1|
+      0.upto(last_column_index).each do |x1|
+        next unless tree?(x1, y1)
 
-      columns = top_row.tree_indices
+        y1.upto(last_row_index) do |y2|
+          (x1 + 1).upto(last_column_index) do |x2|
+            next unless tree?(x2, y2)
 
-      columns.each.with_index do |x1, x1_index|
-        columns[(x1_index + 1)..].each do |x2|
-          square_length = x2 - x1
-          bottom_row = self[y1 + square_length]
-          next unless bottom_row
+            delta_x = x2 - x1
+            delta_y = y2 - y1
 
-          count += 1 if bottom_row.tree?(x1) && bottom_row.tree?(x2)
+            if tree?(x2 - delta_y, y2 + delta_x) &&
+               tree?(x1 - delta_y, y1 + delta_x)
+
+              count += 1
+            end
+          end
         end
       end
     end
@@ -49,20 +34,32 @@ class TreeMap
     count
   end
 
-  def [](row_index)
-    row_data = rows[row_index]
+  def last_row_index = @last_row_index ||= rows.size
+  def last_column_index = @last_column_index ||= rows.first.size
 
-    Row.new(row_data) if row_data
+  def tree?(x, y)
+    return false if x.negative? || y.negative?
+
+    rows[y]&.[](x) == "#"
   end
 end
 
 input_filename = "input.txt"
 # input_filename = "test_input1.txt"
-# input_filename = "test_input2.txt"
-# input_filename = "test_input3.txt"
 
 tree_data = File.read(input_filename).strip
 
 tree_map = TreeMap.new(tree_data)
 
 puts tree_map.squares_count
+
+# .#...
+# ....#
+# .....
+# #....
+# ...#.
+#
+# (1, 0) (4, 1) -> (3, 4) (0, 3)
+#
+# (x1, y1) (x2, y2) ->
+#   (x2 - (y2 - y1), y2 + (x2 - x1)) (x1 - (y2 - y1), y1 + (x2 - x1))

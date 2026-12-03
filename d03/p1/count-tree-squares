@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+
+# input_filename = "input.txt"
+input_filename = "test_input1.txt"
+# input_filename = "test_input2.txt"
+# input_filename = "test_input3.txt"
+
+tree_map = File.read(input_filename).strip
+
+puts tree_map

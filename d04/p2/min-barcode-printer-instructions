@@ -54,8 +54,8 @@ end
 input_filename = "input.txt"
 # input_filename = "test_input.txt"
 
-barcode_data = File.read(input_filename).strip.split
+barcode_data = File.read(input_filename).strip.split.join
 
-barcodes = barcode_data.map { Barcode.new(it) }
+barcode = Barcode.new(barcode_data)
 
-puts barcodes.map(&:largest_cycle_length).sum
+puts barcode.largest_cycle_length

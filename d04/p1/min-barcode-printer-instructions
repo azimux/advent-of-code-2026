@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+
+# input_filename = "input.txt"
+input_filename = "test_input.txt"
+
+barcodes = File.read(input_filename).strip
+
+puts barcodes

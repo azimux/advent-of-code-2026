@@ -1,0 +1,61 @@
+#!/usr/bin/env ruby
+
+require "pry"
+require "pry-byebug"
+
+class String
+  def compatible_with?(other_char)
+    return true if other_char == "?"
+
+    char = self[0]
+
+    char == other_char || char == "?"
+  end
+end
+
+class Barcode
+  attr_accessor :barcode_data
+
+  def initialize(barcode_data)
+    self.barcode_data = barcode_data
+  end
+
+  def largest_cycle_length
+    1.upto(barcode_data.size - 1) do |possible_length|
+      return possible_length if cycle?(possible_length)
+    end
+
+    barcode_data.size
+  end
+
+  private
+
+  def cycle?(size)
+    pattern = barcode_data[...size]
+
+    segments = barcode_data.chars.each_slice(size).map(&:join)[1..]
+
+    segments.all? do |segment|
+      pattern.chars.each.with_index.all? do |pattern_char, index|
+        other_char = segment[index]
+
+        next true if other_char.nil?
+
+        if pattern_char == "?" && other_char != "?"
+          pattern[index] = other_char
+        end
+
+        other_char.compatible_with?(pattern_char)
+      end
+    end
+  end
+end
+
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
+
+barcode_data = File.read(input_filename).strip.split
+
+barcodes = barcode_data.map { Barcode.new(it) }
+
+puts barcodes.map(&:largest_cycle_length).sum

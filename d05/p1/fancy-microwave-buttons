@@ -70,32 +70,61 @@ class EraseDigit < Button
   def press(current_display) = current_display / 10
 end
 
-input_filename = "input.txt"
-# input_filename = "test_input.txt"
+class FancyMicrowave
+  attr_accessor :buttons, :display
 
-button_data = File.read(input_filename).strip
+  def initialize(microwave_data)
+    reset
+    self.buttons = microwave_data.split(/\s+/).map { Button.new(it) }
+  end
 
-buttons = button_data.split(/\s+/).map { Button.new(it) }
+  def press(button)
+    button = buttons[button] if button.is_a?(Integer)
+    self.display = button.apply(display)
+  end
+
+  def pressable_buttons
+    buttons.select do |button|
+      new_display = button.apply(display)
+
+      new_display < 10_000
+    end
+  end
+
+  def reset = self.display = 0
+end
+
+# input_filename = "input.txt"
+input_filename = "test_input.txt"
+
+microwave_data = File.read(input_filename).strip
+fancy_microwave = FancyMicrowave.new(microwave_data)
 
 reachable_numbers = Set.new
 
-buttons.each do |button|
-  reachable_numbers << button.press(0)
+fancy_microwave.buttons.each do |button|
+  fancy_microwave.press(button)
+  reachable_numbers << fancy_microwave.display
+  fancy_microwave.reset
 end
 
 0.upto(buttons.size - 1) do |i|
   0.upto(buttons.size - 1) do |j|
-    display = buttons[i].press(0)
-    reachable_numbers << buttons[j].press(display)
+    microwave.press(i)
+    microwave.press(j)
+    reachable_numbers << fancy_microwave.display
+    fancy_microwave.reset
   end
 end
 
 0.upto(buttons.size - 1) do |i|
   0.upto(buttons.size - 1) do |j|
     0.upto(buttons.size - 1) do |k|
-      display = buttons[i].press(0)
-      display = buttons[j].press(display)
-      reachable_numbers << buttons[k].press(display)
+      microwave.press(i)
+      microwave.press(j)
+      microwave.press(k)
+      reachable_numbers << fancy_microwave.display
+      fancy_microwave.reset
     end
   end
 end

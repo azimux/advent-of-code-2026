@@ -1,0 +1,103 @@
+#!/usr/bin/env ruby
+
+require "pry"
+require "pry-byebug"
+
+class Button
+  class << self
+    def new(*args)
+      return super unless self == Button
+
+      button_text = args.first
+      button_text = button_text[1..-2]
+
+      case button_text.chars
+      in "*", *_
+        Multiply.new(button_text[1..].to_i)
+      in "/", *_
+        Divide.new(button_text[1..].to_i)
+      in "o", *_
+        ToOctalDigits.new
+      in "b", *_
+        EraseDigit.new
+      in left_digit, "-", ">", right_digit
+        SwapDigit.new(left_digit.to_i, right_digit.to_i)
+      else
+        AppendDigit.new(button_text.to_i)
+      end
+    end
+  end
+end
+
+class NumberButton < Button
+  attr_accessor :number
+
+  def initialize(number) = self.number = number
+end
+
+class Multiply < NumberButton
+  def press(current_display) = current_display * number
+end
+
+class Divide < NumberButton
+  def press(current_display) = current_display / number
+end
+
+class ToOctalDigits < Button
+  def press(current_display) = current_display.to_s(8).to_i
+end
+
+class SwapDigit < Button
+  attr_accessor :from_digit, :to_digit
+
+  def initialize(from_digit, to_digit)
+    self.from_digit = from_digit
+    self.to_digit = to_digit
+  end
+
+  def press(current_display)
+    current_display.to_s.gsub(from_digit.to_s, to_digit.to_s).to_i
+  end
+end
+
+class AppendDigit < NumberButton
+  def press(current_display)
+    current_display.zero? ? number : "#{current_display}#{number}".to_i
+  end
+end
+
+class EraseDigit < Button
+  def press(current_display) = current_display / 10
+end
+
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
+
+button_data = File.read(input_filename).strip
+
+buttons = button_data.split(/\s+/).map { Button.new(it) }
+
+reachable_numbers = Set.new
+
+buttons.each do |button|
+  reachable_numbers << button.press(0)
+end
+
+0.upto(buttons.size - 1) do |i|
+  0.upto(buttons.size - 1) do |j|
+    display = buttons[i].press(0)
+    reachable_numbers << buttons[j].press(display)
+  end
+end
+
+0.upto(buttons.size - 1) do |i|
+  0.upto(buttons.size - 1) do |j|
+    0.upto(buttons.size - 1) do |k|
+      display = buttons[i].press(0)
+      display = buttons[j].press(display)
+      reachable_numbers << buttons[k].press(display)
+    end
+  end
+end
+
+puts reachable_numbers.sum

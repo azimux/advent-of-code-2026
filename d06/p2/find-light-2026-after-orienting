@@ -3,9 +3,8 @@
 require "pry"
 require "pry-byebug"
 
-# 913 is too high
-# 29 is not right
-# 195 is too low
+# 26,24 ?
+# 24,26
 
 input_filename = "input.txt"
 # input_filename = "test_input.txt"
@@ -31,6 +30,7 @@ edge_lights = light_to_neighbors.keys
 edge_lights.select! { light_to_neighbors[it].size < 4 }
 
 new_to_process = edge_lights.to_set
+
 distance = 0
 
 until new_to_process.empty?
@@ -41,7 +41,9 @@ until new_to_process.empty?
 
   to_process.each do |light_id|
     light_to_edge_distance[light_id] = distance
+  end
 
+  to_process.each do |light_id|
     light_to_neighbors[light_id].each do |neighbor|
       unless light_to_edge_distance.key?(neighbor)
         new_to_process << neighbor
@@ -50,4 +52,204 @@ until new_to_process.empty?
   end
 end
 
-puts light_to_edge_distance.keys.max_by { light_to_edge_distance[it] }
+class Light
+  attr_accessor :id, :light_square, :neighbor_ids, :distance_from_edge, :x, :y
+
+  def initialize(id, light_square, neighbor_ids, distance_from_edge)
+    self.id = id
+    self.light_square = light_square
+    self.neighbor_ids = neighbor_ids
+    self.distance_from_edge = distance_from_edge
+  end
+
+  def corner? = neighbors.none? { it.distance_from_edge > distance_from_edge }
+
+  def neighbors
+    @neighbors ||= neighbor_ids.map { |light_id| light_square.id_to_light[light_id] }
+  end
+
+  def next_shell_neighbor = shell_neighbors.find { it.x.nil? }
+
+  def previous_shell_neighbor
+    candidates = shell_neighbors.select(&:x)
+
+    if candidates.size == 1
+      candidates.first
+    else
+      candidates.max_by(&:y)
+    end
+  end
+
+  def shell_neighbors
+    @shell_neighbors ||= neighbors.select { it.distance_from_edge == distance_from_edge }
+  end
+
+  def coordinates_set? = !!x
+
+  def coordinated_neighbors = neighbors.select(&:coordinates_set?)
+  def uncoordinated_neighbors = neighbors.reject(&:coordinates_set?)
+
+  def update_coordinates
+    return if coordinates_set?
+
+    case coordinated_neighbors.size
+    when 1
+      self.x = coordinated_neighbors.first.x
+      self.y = coordinated_neighbors.first.y + 1
+    when 2
+      self.x = coordinated_neighbors.map(&:x).max
+      self.y = coordinated_neighbors.map(&:y).max
+    when 4
+      self.x = coordinated_neighbors.map(&:x).sum / 4
+      self.y = coordinated_neighbors.map(&:y).sum / 4
+    end
+  end
+
+  def coordinates = [x, y]
+
+  def to_s = coordinates.inspect
+  def inspect = to_s
+end
+
+class LightSquare
+  attr_accessor :id_to_light, :top_left_corner_id, :direction
+
+  def initialize(
+    light_id_to_neighbors,
+    light_id_to_edge_distance,
+    top_left_corner_id:,
+    direction:
+  )
+    self.id_to_light = {}
+    self.top_left_corner_id = top_left_corner_id
+    self.direction = direction
+
+    light_id_to_neighbors.each_pair do |light_id, neighbor_ids|
+      id_to_light[light_id] = Light.new(light_id, self, neighbor_ids, light_id_to_edge_distance[light_id])
+    end
+
+    orient
+  end
+
+  def lights = id_to_light.values
+
+  def center
+    id_to_light.values.max_by(&:distance_from_edge)
+  end
+
+  def orient
+    top_left_corner = self[top_left_corner_id]
+    top_left_corner.x = top_left_corner.y = 0
+
+    right_light = top_left_corner.neighbors[direction]
+
+    while right_light
+      assign_coordinates_clockwise(right_light)
+
+      top_left_corner = right_light.uncoordinated_neighbors.first
+
+      break unless top_left_corner
+
+      if top_left_corner == center
+        center.update_coordinates
+        break
+      end
+
+      top_left_corner.update_coordinates
+
+      right_light = top_left_corner.uncoordinated_neighbors.max_by do |neighbor|
+        neighbor.coordinated_neighbors.map(&:x).max
+      end
+    end
+  end
+
+  def [](id) = id_to_light[id]
+
+  def assign_coordinates_clockwise(light)
+    loop do
+      prev = light.previous_shell_neighbor
+
+      light.x = prev.x + 1
+      light.y = prev.y
+
+      break if light.corner?
+
+      light = light.next_shell_neighbor
+    end
+
+    loop do
+      light = light.next_shell_neighbor
+
+      prev = light.previous_shell_neighbor
+
+      light.x = prev.x
+      light.y = prev.y + 1
+
+      break if light.corner?
+    end
+
+    loop do
+      light = light.next_shell_neighbor
+
+      prev = light.previous_shell_neighbor
+
+      light.x = prev.x - 1
+      light.y = prev.y
+
+      break if light.corner?
+    end
+
+    loop do
+      light = light.next_shell_neighbor
+
+      break unless light
+
+      prev = light.previous_shell_neighbor
+
+      light.x = prev.x
+      light.y = prev.y - 1
+    end
+  end
+
+  # def properly_oriented?
+  #   [self[2].x + dx, self[2].y + dy] == [10, 22] &&
+  #     [self[3].x + dx, self[3].y + dy] == [12, 20]
+  # end
+
+  def properly_oriented?
+    [self[2].x + dx, self[2].y + dy] == [29, 59] &&
+      [self[3].x + dx, self[3].y + dy] == [56, 35]
+  end
+
+  # def dx = 11 - self[1].x
+  # def dy = 20 - self[1].y
+
+  def dx = 47 - self[1].x
+  def dy = 30 - self[1].y
+
+  def coordinates_of(light_id)
+    light = self[light_id]
+
+    [light.x + dx, light.y + dy]
+  end
+end
+
+corner_ids = light_to_neighbors.keys.select { light_to_neighbors[it].size == 2 }
+
+square = nil
+
+corner_ids.each do |top_left_corner_id|
+  [0, 1].each do |direction|
+    candidate_square = LightSquare.new(light_to_neighbors, light_to_edge_distance, top_left_corner_id:, direction:)
+
+    puts candidate_square[1]
+
+    if candidate_square.properly_oriented?
+      square = candidate_square
+      break
+    end
+  end
+  break if square
+end
+
+puts square.coordinates_of(2026).join(",")

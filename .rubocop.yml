@@ -22,3 +22,6 @@ Lint/MissingSuper:
 
 Style/LambdaCall:
   Enabled: false
+
+Style/CombinableLoops:
+  Enabled: false

@@ -1,0 +1,11 @@
+#!/usr/bin/env ruby
+
+require "pry"
+require "pry-byebug"
+
+# input_filename = "input.txt"
+input_filename = "test_input.txt"
+
+input_data = File.read(input_filename).strip
+
+puts input_data

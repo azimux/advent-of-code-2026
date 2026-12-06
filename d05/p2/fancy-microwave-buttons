@@ -121,6 +121,8 @@ until to_explore.empty?
 
   next if reachable_numbers.include?(new_display)
 
+  reachable_numbers << new_display
+
   fancy_microwave.pressable_buttons.each do |button|
     to_explore << [new_display, button]
   end

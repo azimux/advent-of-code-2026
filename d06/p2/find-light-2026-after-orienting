@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+
+require "pry"
+require "pry-byebug"
+
+# 913 is too high
+# 29 is not right
+# 195 is too low
+
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
+input_data = File.read(input_filename).strip
+
+light_to_neighbors = {}
+
+input_data.split.each do |connection_info|
+  light_id, *connected_to = connection_info.scan(/\d+/).map(&:to_i)
+
+  light_to_neighbors[light_id] ||= []
+  light_to_neighbors[light_id] += connected_to
+
+  connected_to.each do |other_light_id|
+    neighbors = light_to_neighbors[other_light_id] ||= []
+    neighbors << light_id
+  end
+end
+
+light_to_edge_distance = {}
+
+edge_lights = light_to_neighbors.keys
+edge_lights.select! { light_to_neighbors[it].size < 4 }
+
+new_to_process = edge_lights.to_set
+distance = 0
+
+until new_to_process.empty?
+  distance += 1
+
+  to_process = new_to_process
+  new_to_process = Set.new
+
+  to_process.each do |light_id|
+    light_to_edge_distance[light_id] = distance
+
+    light_to_neighbors[light_id].each do |neighbor|
+      unless light_to_edge_distance.key?(neighbor)
+        new_to_process << neighbor
+      end
+    end
+  end
+end
+
+puts light_to_edge_distance.keys.max_by { light_to_edge_distance[it] }

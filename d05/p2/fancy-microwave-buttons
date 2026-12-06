@@ -101,8 +101,8 @@ class FancyMicrowave
   def reset = self.display = 0
 end
 
-# input_filename = "input.txt"
-input_filename = "test_input.txt"
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
 
 microwave_data = File.read(input_filename).strip
 fancy_microwave = FancyMicrowave.new(microwave_data)

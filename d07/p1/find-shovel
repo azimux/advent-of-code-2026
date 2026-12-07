@@ -4,14 +4,38 @@ require "pry"
 require "pry-byebug"
 
 class InstructionResolver
-  attr_accessor :location_label_to_instruction
+  attr_accessor :location_label_to_instruction, :label_to_location
 
   def initialize(instructions_text)
     self.location_label_to_instruction = {}
+    self.label_to_location = {}
 
     instructions_text.split("\n").each do |instruction_text|
       instruction = Instruction.new(instruction_text)
       location_label_to_instruction[instruction.target] = instruction
+    end
+  end
+
+  def location_of(label)
+    if label_to_location.key?(label)
+      label_to_location[label]
+    else
+      resolve(label)
+    end
+  end
+
+  private
+
+  def resolve(label)
+    instruction = location_label_to_instruction[label]
+
+    if instruction.resolvable?(label_to_location)
+      label_to_location[label] = instruction.coordinates(label_to_location)
+    else
+      unresolved_labels = instruction.unresolved_labels(label_to_location)
+      unresolved_labels.each { resolve(it) }
+
+      resolve(label)
     end
   end
 end
@@ -39,6 +63,7 @@ class Instruction
   end
 
   def initialize(target) = self.target = target.to_sym
+  def resolvable?(...) = unresolved_labels(...).empty?
 end
 
 class ExactLocationInstruction < Instruction
@@ -50,6 +75,9 @@ class ExactLocationInstruction < Instruction
     self.x = x.to_i
     self.y = y.to_i
   end
+
+  def unresolved_labels(...) = []
+  def coordinates(...) = [x, y]
 end
 
 class RelativeLocationInstruction < Instruction
@@ -62,6 +90,16 @@ class RelativeLocationInstruction < Instruction
     self.dx = dx.to_i
     self.dy = dy.to_i
   end
+
+  def unresolved_labels(label_to_location)
+    label_to_location.key?(from) ? [] : [from]
+  end
+
+  def coordinates(label_to_location)
+    x, y = label_to_location[from]
+
+    [x + dx, y + dy]
+  end
 end
 
 class BetweenLocationsInstruction < Instruction
@@ -73,10 +111,23 @@ class BetweenLocationsInstruction < Instruction
     self.point1 = point1.to_sym
     self.point2 = point2.to_sym
   end
+
+  def unresolved_labels(label_to_location)
+    [point1, point2].reject { label_to_location.key?(it) }
+  end
+
+  def coordinates(label_to_location)
+    x1, y1 = label_to_location[point1]
+    x2, y2 = label_to_location[point2]
+
+    [(x1 + x2) / 2, (y1 + y2) / 2]
+  end
 end
 
-# input_filename = "input.txt"
-input_filename = "test_input.txt"
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
-InstructionResolver.new(input_data)
+resolver = InstructionResolver.new(input_data)
+
+puts resolver.location_of(:SHOVEL).join(",")

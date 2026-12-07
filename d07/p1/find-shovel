@@ -3,6 +3,80 @@
 require "pry"
 require "pry-byebug"
 
-input_filename = "input.txt"
-# input_filename = "test_input.txt"
+class InstructionResolver
+  attr_accessor :location_label_to_instruction
+
+  def initialize(instructions_text)
+    self.location_label_to_instruction = {}
+
+    instructions_text.split("\n").each do |instruction_text|
+      instruction = Instruction.new(instruction_text)
+      location_label_to_instruction[instruction.target] = instruction
+    end
+  end
+end
+
+class Instruction
+  attr_accessor :target
+
+  class << self
+    def new(*args)
+      return super if self != Instruction
+
+      instruction_text = args.first
+
+      int = /([-+]?(?:\d+))/
+      label = /([A-Z]+)/
+
+      case instruction_text
+      when /\A#{label} is at #{int},#{int}\z/ then ExactLocationInstruction
+      when /\A#{label} is #{int},#{int} from #{label}\z/ then RelativeLocationInstruction
+      when /\A#{label} is between #{label} and #{label}\z/ then BetweenLocationsInstruction
+      else
+        raise "not sure how to parse #{instruction_text}"
+      end.new(*$~[1..])
+    end
+  end
+
+  def initialize(target) = self.target = target.to_sym
+end
+
+class ExactLocationInstruction < Instruction
+  attr_accessor :x, :y
+
+  def initialize(target, x, y)
+    super(target)
+
+    self.x = x.to_i
+    self.y = y.to_i
+  end
+end
+
+class RelativeLocationInstruction < Instruction
+  attr_accessor :dx, :dy, :from
+
+  def initialize(target, dx, dy, from)
+    super(target)
+
+    self.from = from.to_sym
+    self.dx = dx.to_i
+    self.dy = dy.to_i
+  end
+end
+
+class BetweenLocationsInstruction < Instruction
+  attr_accessor :point1, :point2
+
+  def initialize(target, point1, point2)
+    super(target)
+
+    self.point1 = point1.to_sym
+    self.point2 = point2.to_sym
+  end
+end
+
+# input_filename = "input.txt"
+input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
+
+InstructionResolver.new(input_data)

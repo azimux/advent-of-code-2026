@@ -4,39 +4,75 @@ require "pry"
 require "pry-byebug"
 
 class InstructionResolver
-  attr_accessor :location_label_to_instruction, :label_to_location
+  # wtf... there are duplicate locations hmmm...
+  attr_accessor :location_label_to_instructions, :label_to_location
 
   def initialize(instructions_text)
-    self.location_label_to_instruction = {}
+    self.location_label_to_instructions = {}
     self.label_to_location = {}
 
     instructions_text.split("\n").each do |instruction_text|
       instruction = Instruction.new(instruction_text)
-      location_label_to_instruction[instruction.target] = instruction
+      instructions = location_label_to_instructions[instruction.target] ||= []
+      instructions << instruction
+
+      inverse = instruction.inverse
+
+      if inverse
+        instructions = location_label_to_instructions[inverse.target] ||= []
+        instructions << inverse
+      end
     end
+
+    resolve_everything
   end
 
   def location_of(label)
-    if label_to_location.key?(label)
-      label_to_location[label]
-    else
-      resolve(label)
+    unless label_to_location.key?(label)
+      location_label_to_instructions.each { resolve(it) }
+    end
+
+    label_to_location[label]
+  end
+
+  def resolve_everything
+    unresolvable = location_label_to_instructions.values.flatten
+
+    loop do
+      puts unresolvable.size
+      new_unresolvable = []
+
+      unresolvable.each do |instruction|
+        if instruction.resolvable?(label_to_location)
+          resolve(instruction)
+        else
+          new_unresolvable << instruction
+        end
+      end
+
+      break if unresolvable.size == new_unresolvable.size
+
+      unresolvable = new_unresolvable
+    end
+  end
+
+  def each_location
+    label_to_location.each_pair do |label, (x, y)|
+      yield label, x, y
     end
   end
 
   private
 
-  def resolve(label)
-    instruction = location_label_to_instruction[label]
-
+  def resolve(instruction)
     if instruction.resolvable?(label_to_location)
-      label_to_location[label] = instruction.coordinates(label_to_location)
-    else
-      unresolved_labels = instruction.unresolved_labels(label_to_location)
-      unresolved_labels.each { resolve(it) }
-
-      resolve(label)
+      label_to_location[instruction.target] = instruction.coordinates(label_to_location)
+      # else
+      #   unresolved_labels = instruction.unresolved_labels(label_to_location)
+      #   unresolved_labels.each { resolve(it) }
     end
+
+    nil
   end
 end
 
@@ -64,6 +100,7 @@ class Instruction
 
   def initialize(target) = self.target = target.to_sym
   def resolvable?(...) = unresolved_labels(...).empty?
+  def inverse = nil
 end
 
 class ExactLocationInstruction < Instruction
@@ -99,6 +136,10 @@ class RelativeLocationInstruction < Instruction
     x, y = label_to_location[from]
 
     [x + dx, y + dy]
+  end
+
+  def inverse
+    RelativeLocationInstruction.new(from, -dx, -dy, target)
   end
 end
 

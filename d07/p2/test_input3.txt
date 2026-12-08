@@ -1,0 +1,6 @@
+J is +5,+5 from U
+K is -5,-5 from U
+A is between J and K
+A is at 10,10
+C is at 20,20
+X is between U and C

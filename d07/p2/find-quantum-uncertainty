@@ -5,38 +5,121 @@ require "pry-byebug"
 
 class InstructionResolver
   # wtf... there are duplicate locations hmmm...
-  attr_accessor :location_label_to_instructions, :label_to_location
+  attr_accessor :label_to_location
+  attr_reader :location_label_to_instructions, :added_since_undirty
 
   def initialize(instructions_text)
+    undirty!
+    $resolver = self
+
     self.location_label_to_instructions = {}
     self.label_to_location = {}
 
     instructions_text.split("\n").each do |instruction_text|
       instruction = Instruction.new(instruction_text)
-      instructions = location_label_to_instructions[instruction.target] ||= []
-      instructions << instruction
 
-      inverse = instruction.inverse
-
-      if inverse
-        instructions = location_label_to_instructions[inverse.target] ||= []
-        instructions << inverse
-      end
+      add_instruction(instruction, add_inferred: true)
     end
 
-    resolve_everything
+    while dirty?
+      undirty!
+
+      $i ||= 0
+      $i += 1
+      puts "looping #{$i} times"
+      # puts "add_computed_relative_instructions"
+      # add_computed_relative_instructions
+      # puts "add_relative_positions_from_between_positions"
+      # add_relative_positions_from_between_positions
+      puts "add_equality_instructions_for_aliases"
+      add_equality_instructions_for_aliases
+
+      puts "uniq_instructions"
+      uniq_instructions
+      puts "apply_all_aliases"
+      apply_all_aliases
+      puts "remove_pointless_instructions"
+      remove_pointless_instructions
+
+      puts "resolve_everything"
+      resolve_everything
+      puts "resolve_overlapping_between_instructions"
+      resolve_overlapping_between_instructions
+      # binding.pry if any_hidden_between_instructions?
+
+      puts "create_relative_instructions_for_all_resolved_points"
+      create_relative_instructions_for_all_resolved_points
+    end
+  end
+
+  def not_uniq?
+    all_instructions.size != all_instructions.uniq.size
+  end
+
+  def has_aliases?
+    all_instructions.any?(EqualInstruction)
+  end
+
+  def uniq_instructions
+    self.location_label_to_instructions = all_instructions.uniq.group_by(&:target)
+  end
+
+  def remove_pointless_instructions
+    self.location_label_to_instructions = all_instructions.reject(&:pointless?).group_by(&:target)
+  end
+
+  def location_label_to_instructions=(new_map)
+    dirty! if new_map.size != location_label_to_instructions&.size
+    @location_label_to_instructions = new_map
+  end
+
+  def apply_all_aliases
+    aliases = {}
+
+    all_instructions.select { it.is_a?(EqualInstruction) }.each do |instruction|
+      from, to = [instruction.target, instruction.other].sort
+
+      aliases[from] = to
+    end
+
+    unless aliases.empty?
+      dirty!
+      all_instructions.each { it.apply_aliases(aliases) }
+    end
   end
 
   def location_of(label)
     unless label_to_location.key?(label)
-      location_label_to_instructions.each { resolve(it) }
+      location_label_to_instructions[label]&.each { resolve(it) }
     end
 
     label_to_location[label]
   end
 
+  def unresolvable_tree_for(label, seen = Set.new)
+    return if seen.include?(label)
+
+    seen << label
+
+    tree = {}
+
+    unresolvable_instructions = location_label_to_instructions[label].reject do |instruction|
+      instruction.resolvable?(label_to_location)
+    end
+
+    unresolvable_labels = unresolvable_instructions.map do |instruction|
+      instruction.unresolved_labels(label_to_location)
+    end.flatten.uniq
+
+    unresolvable_labels.each do |label|
+      tree[label] = unresolvable_tree_for(label, seen)
+    end
+
+    tree
+  end
+
   def resolve_everything
-    unresolvable = location_label_to_instructions.values.flatten
+    unresolvable = all_instructions
 
     loop do
       puts unresolvable.size
@@ -54,6 +137,8 @@ class InstructionResolver
 
       unresolvable = new_unresolvable
     end
+
+    puts "#{unresolvable.size} / #{all_instructions.size} unresolved"
   end
 
   def each_location
@@ -62,17 +147,208 @@ class InstructionResolver
     end
   end
 
-  private
+  def all_instructions = location_label_to_instructions.values.flatten
+
+  def add_equality_instructions_for_aliases
+    instructions = all_instructions
+
+    puts "#{instructions.size} instructions to consider for aliases"
+
+    class_to_batch = instructions.group_by(&:class)
+    class_to_batch.each_pair do |klass, instruction_batch|
+      puts "#{klass} #{instruction_batch.size}"
+    end
+
+    class_to_batch.each_pair do |klass, instruction_batch|
+      next if klass == RelativeLocationInstruction
+
+      0.upto(instruction_batch.size - 2) do |i|
+        (i + 1).upto(instruction_batch.size - 1) do |j|
+          instruction1 = instruction_batch[i]
+          instruction2 = instruction_batch[j]
+
+          instruction1.aliases(instruction2).each do |(label1, label2)|
+            new_instruction = EqualInstruction.new(label1, label2)
+            add_instruction(new_instruction, add_inferred: true)
+          end
+        end
+      end
+    end
+
+    relative_instructions = class_to_batch[RelativeLocationInstruction]
+
+    raise "yay!!!" if location_of(:X)
+
+    @resolved_relative_instructions ||= Set.new
+    relative_instructions.reject! { @resolved_relative_instructions.include?(it.target) }
+
+    target_to_instruction = relative_instructions.group_by(&:target)
+    from_to_instruction = relative_instructions.group_by(&:from)
+
+    total = relative_instructions.size
+
+    relative_instructions.each.with_index do |relative_instruction, index|
+      break if added_since_undirty > 1000
+
+      target = relative_instruction.target
+
+      @resolved_relative_instructions << target
+
+      puts "#{index} / #{total}"
+
+      instructions_to_consider = [
+        *target_to_instruction[target],
+        *from_to_instruction[relative_instruction.from]
+      ].uniq
+
+      0.upto(instructions_to_consider.size - 2) do |i|
+        (i + 1).upto(instructions_to_consider.size - 1) do |j|
+          instruction1 = instructions_to_consider[i]
+          instruction2 = instructions_to_consider[j]
+
+          instruction1.aliases(instruction2).each do |(label1, label2)|
+            new_instruction = EqualInstruction.new(label1, label2)
+
+            add_instruction(new_instruction)
+          end
+        end
+      end
+    end
+  end
+
+  def add_computed_relative_instructions
+    relative_instructions = all_instructions.select { it.is_a?(RelativeLocationInstruction) }
+
+    from_to_instruction = relative_instructions.group_by(&:from)
+
+    relative_instructions.each do |instruction|
+      if from_to_instruction.key?(instruction.target)
+        from_to_instruction[instruction.target].each do |from_instruction|
+          next if from_instruction.target == instruction.from
+
+          dx = instruction.dx + from_instruction.dx
+          dy = instruction.dy + from_instruction.dy
+
+          new_instruction = RelativeLocationInstruction.new(
+            from_instruction.target, dx, dy, instruction.from
+          )
+
+          add_instruction(new_instruction)
+        end
+      end
+    end
+  end
+
+  def add_instruction(instruction, add_inferred: false)
+    instructions = location_label_to_instructions[instruction.target] ||= []
+
+    unless instructions.include?(instruction)
+      dirty!
+
+      increase_added_since_undirty!
+      instructions << instruction
+
+      if add_inferred
+        instruction.inferred_instructions.each do |inferred_instruction|
+          add_instruction(inferred_instruction)
+        end
+      end
+    end
+  end
+
+  def increase_added_since_undirty!
+    @added_since_undirty += 1
+  end
+
+  def dirty! = @dirty ||= true
+  def dirty? = @dirty
+
+  def undirty!
+    @dirty = false
+    @added_since_undirty = 0
+  end
 
   def resolve(instruction)
+    target = instruction.target
+
+    return if label_to_location.key?(target)
+
     if instruction.resolvable?(label_to_location)
-      label_to_location[instruction.target] = instruction.coordinates(label_to_location)
-      # else
-      #   unresolved_labels = instruction.unresolved_labels(label_to_location)
-      #   unresolved_labels.each { resolve(it) }
+      label_to_location[target] = instruction.coordinates(label_to_location)
+      dirty!
     end
 
     nil
+  end
+
+  def any_hidden_between_instructions?
+    relative_instructions = all_instructions.select { it.is_a?(RelativeLocationInstruction) }
+
+    relative_instructions.group_by(&:target).values.select do |v|
+      v.size > 1
+    end.any? do |instructions|
+      instructions.any? do |instruction|
+        dx = -instruction.dx
+        dy = -instruction.dy
+
+        instructions.any? { it.dx == dx && it.dy == dy }
+      end
+    end
+  end
+
+  def create_relative_instructions_for_all_resolved_points
+    label_to_location.each_pair do |label1, (x1, y1)|
+      label_to_location.each_pair do |label2, (x2, y2)|
+        next if label1 == label2
+
+        dx = x2 - x1
+        dy = y2 - y1
+
+        next if dx.zero? && dy.zero?
+
+        instruction = RelativeLocationInstruction.new(label2, dx, dy, label1)
+        add_instruction(instruction)
+      end
+    end
+
+    uniq_instructions
+    remove_pointless_instructions
+  end
+
+  def resolve_overlapping_between_instructions
+    between_instructions = all_instructions.select { it.is_a?(BetweenLocationsInstruction) }
+
+    between_instructions.each do |instruction1|
+      between_instructions.each do |instruction2|
+        next if instruction1 == instruction2
+
+        points1 = [instruction1.target, instruction1.point1, instruction1.point2]
+        points2 = [instruction2.target, instruction2.point1, instruction2.point2]
+
+        if (points1 & points2).size == 3
+          resolved, unresolved = [*points1, *points2].partition { label_to_location.key?(it) }
+          next if resolved.empty?
+          next if unresolved.empty?
+
+          binding.pry
+        end
+      end
+    end
+  end
+
+  def add_relative_positions_from_between_positions
+    between_instructions = all_instructions.select { it.is_a?(BetweenLocationsInstruction) }
+    relative_instructions = all_instructions.select { it.is_a?(RelativeLocationInstruction) }
+
+    between_instructions.each do |instruction|
+      points = [instruction.target, instruction.point1, instruction.point2]
+
+      relative_instructions.each do |relative_instruction|
+        if points.include?(relative_instruction.target) && points.include?(relative_instruction.from)
+          binding.pry
+        end
+      end
+    end
   end
 end
 
@@ -92,15 +368,49 @@ class Instruction
       when /\A#{label} is at #{int},#{int}\z/ then ExactLocationInstruction
       when /\A#{label} is #{int},#{int} from #{label}\z/ then RelativeLocationInstruction
       when /\A#{label} is between #{label} and #{label}\z/ then BetweenLocationsInstruction
-      else
-        raise "not sure how to parse #{instruction_text}"
+      else raise "not sure how to parse #{instruction_text}"
       end.new(*$~[1..])
     end
   end
 
   def initialize(target) = self.target = target.to_sym
   def resolvable?(...) = unresolved_labels(...).empty?
-  def inverse = nil
+  def pointless? = false
+  def inferred_instructions = []
+
+  def aliases(other)
+    return [] unless other.class == self.class
+
+    alias_variables = potential_alias_variables.select do |potential_alias_variable|
+      instance_variables.all? do |varname|
+        if varname == potential_alias_variable
+          instance_variable_get(varname) != other.instance_variable_get(varname)
+        else
+          instance_variable_get(varname) == other.instance_variable_get(varname)
+        end
+      end
+    end
+
+    alias_variables.map do |varname|
+      [instance_variable_get(varname), other.instance_variable_get(varname)]
+    end
+  end
+
+  def potential_alias_variables = [:@target]
+  def ==(other) = self.class == other.class && target == other.target
+  def eql?(...) = self.==(...)
+
+  def apply_aliases(aliases)
+    if aliases.key?(target)
+      self.target = aliases[target]
+    end
+  end
+
+  def label_to_s(label)
+    coords = $resolver.location_of(label)
+    coords = coords ? coords.inspect : ""
+    "#{label}#{coords}"
+  end
 end
 
 class ExactLocationInstruction < Instruction
@@ -115,6 +425,8 @@ class ExactLocationInstruction < Instruction
 
   def unresolved_labels(...) = []
   def coordinates(...) = [x, y]
+  def aliases(...) = []
+  def hash = [target, x, y].hash
 end
 
 class RelativeLocationInstruction < Instruction
@@ -126,11 +438,15 @@ class RelativeLocationInstruction < Instruction
     self.from = from.to_sym
     self.dx = dx.to_i
     self.dy = dy.to_i
+
+    # binding.pry if self.dx.zero? && self.dy.zero?
   end
 
   def unresolved_labels(label_to_location)
     label_to_location.key?(from) ? [] : [from]
   end
+
+  def all_labels = [from]
 
   def coordinates(label_to_location)
     x, y = label_to_location[from]
@@ -138,15 +454,32 @@ class RelativeLocationInstruction < Instruction
     [x + dx, y + dy]
   end
 
-  def inverse
-    RelativeLocationInstruction.new(from, -dx, -dy, target)
+  def inferred_instructions
+    [RelativeLocationInstruction.new(from, -dx, -dy, target)]
   end
+
+  def apply_aliases(aliases)
+    super
+
+    self.from = aliases[from] if aliases.key?(from)
+  end
+
+  def pointless? = from == target
+
+  def potential_alias_variables = [*super, :@from]
+  def ==(other) = super && other.from == from && other.dx == dx && other.dy == dy
+  def hash = [target, dx, dy, from].hash
+
+  def to_s = inspect
+  def inspect = "#{label_to_s(target)} is #{dx},#{dy} from #{label_to_s(from)}"
 end
 
 class BetweenLocationsInstruction < Instruction
   attr_accessor :point1, :point2
 
   def initialize(target, point1, point2)
+    point1, point2 = [point1, point2].sort
+
     super(target)
 
     self.point1 = point1.to_sym
@@ -157,18 +490,139 @@ class BetweenLocationsInstruction < Instruction
     [point1, point2].reject { label_to_location.key?(it) }
   end
 
+  def all_labels = [point1, point2]
+
   def coordinates(label_to_location)
     x1, y1 = label_to_location[point1]
     x2, y2 = label_to_location[point2]
 
     [(x1 + x2) / 2, (y1 + y2) / 2]
   end
+
+  def inferred_instructions
+    # 1 T 2
+    [
+      LeapFrogInstruction.new(point2, point1, target),
+      LeapFrogInstruction.new(point1, point2, target)
+    ]
+  end
+
+  def potential_alias_variables
+    [
+      *super,
+      :@point1,
+      :@point2
+    ]
+  end
+
+  def apply_aliases(aliases)
+    super
+
+    self.point1 = aliases[point1] if aliases.key?(point1)
+    self.point2 = aliases[point2] if aliases.key?(point2)
+
+    self.point1, self.point2 = [point1, point2].sort
+  end
+
+  def ==(other) = super && other.point1 == point1 && other.point2 == point2
+  def hash = [target, point1, point2].hash
+
+  def to_s = inspect
+  def inspect = "#{label_to_s(target)} is between #{label_to_s(point1)} and #{label_to_s(point2)}"
+end
+
+class LeapFrogInstruction < Instruction
+  attr_accessor :jump_from, :jump_over
+
+  def initialize(target, jump_from, jump_over)
+    super(target)
+
+    self.jump_from = jump_from.to_sym
+    self.jump_over = jump_over.to_sym
+  end
+
+  def unresolved_labels(label_to_location)
+    [jump_from, jump_over].reject { label_to_location.key?(it) }
+  end
+
+  def all_labels = [jump_from, jump_over]
+
+  def coordinates(label_to_location)
+    # T = JF + 2(JO - JF)
+    # T = JF + 2JO - 2JF
+    # T = -JF + 2JO
+
+    jump_from_x, jump_from_y = label_to_location[jump_from]
+    jump_over_x, jump_over_y = label_to_location[jump_over]
+
+    [-jump_from_x + (2 * jump_over_x), -jump_from_y + (2 * jump_over_y)]
+  end
+
+  def potential_alias_variables
+    [
+      *super,
+      :@jump_over,
+      :@jump_from
+    ]
+  end
+
+  def apply_aliases(aliases)
+    super
+
+    self.jump_over = aliases[jump_over] if aliases.key?(jump_over)
+    self.jump_from = aliases[jump_from] if aliases.key?(jump_from)
+  end
+
+  def ==(other) = super && other.jump_over == jump_over && other.jump_from == jump_from
+  def hash = [target, jump_over, jump_from].hash
+
+  def to_s = inspect
+
+  def inspect
+    "#{label_to_s(target)} is reachable if you hop over #{label_to_s(jump_over)} from #{label_to_s(jump_from)}"
+  end
+end
+
+class EqualInstruction < Instruction
+  attr_accessor :other
+
+  def initialize(target, other)
+    super(target)
+    self.other = other.to_sym
+  end
+
+  def unresolved_labels(label_to_location)
+    label_to_location.key?(other) ? [] : [other]
+  end
+
+  def coordinates(label_to_location) = label_to_location[other]
+  def aliases(...) = []
+  def all_labels = [other]
+
+  def apply_aliases(aliases)
+    super
+
+    self.other = aliases[other] if aliases.key?(other)
+  end
+
+  def pointless? = other == target
+  def ==(other) = super && other.other == other
+  def hash = [target, other].hash
 end
 
 input_filename = "input.txt"
-# input_filename = "test_input.txt"
+# input_filename = "test_input3.txt"
+# input_filename = "test_input4.txt"
 input_data = File.read(input_filename).strip
 
 resolver = InstructionResolver.new(input_data)
 
-puts resolver.location_of(:SHOVEL).join(",")
+# puts resolver.location_of(:SHOVEL).join(",")
+pp resolver.location_of(:X) # .join(",")
+
+# tree = resolver.unresolvable_tree_for(:X)
+# binding.pry
+
+puts "hi"
+
+# any pairs of relative instructions with identical but opposite deltas?? that's between.

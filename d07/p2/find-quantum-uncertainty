@@ -2,8 +2,8 @@
 
 # 17157,12504 is wrong!
 
-require "pry"
-require "pry-byebug"
+# require "pry"
+# require "pry-byebug"
 
 class InstructionResolver
   # wtf... there are duplicate locations hmmm...
@@ -55,6 +55,13 @@ class InstructionResolver
 
       puts "create_relative_instructions_for_all_resolved_points"
       create_relative_instructions_for_all_resolved_points
+    end
+
+    unless location_of(label, resolve: false)
+      @resolved_relative_labels = nil
+      @already_computed_relative_labels = nil
+
+      resolve_until(label)
     end
   end
 
@@ -205,14 +212,6 @@ class InstructionResolver
 
     return if location_of(target_label, resolve: false)
 
-    unless @to_resolve_relative_labels
-      @to_resolve_relative_labels = relative_instructions.select do |i|
-        i.target == :X || i.from = :X
-      end
-
-      raise "no labels wtf" if @to_resolve_relative_labels.empty?
-    end
-
     @resolved_relative_labels ||= Set.new
 
     relative_instructions.reject! { @resolved_relative_labels.include?(it.target) }
@@ -222,33 +221,56 @@ class InstructionResolver
 
     total = relative_instructions.size
 
-    relative_instructions.each.with_index do |relative_instruction, index|
-      break if added_since_undirty > 1000
+    work_queue = Queue.new
+    mutex = Mutex.new
 
-      target = relative_instruction.target
+    threads = 11.times.map do
+      Thread.new do
+        loop do
+          work = work_queue.pop
 
-      @resolved_relative_labels << target
+          break unless work
+          break if added_since_undirty > 1000
 
-      puts "#{index} / #{total}"
+          relative_instruction, index = work
 
-      instructions_to_consider = [
-        *target_to_instruction[target],
-        *from_to_instruction[relative_instruction.from]
-      ].uniq
+          target = relative_instruction.target
 
-      0.upto(instructions_to_consider.size - 2) do |i|
-        (i + 1).upto(instructions_to_consider.size - 1) do |j|
-          instruction1 = instructions_to_consider[i]
-          instruction2 = instructions_to_consider[j]
+          @resolved_relative_labels << target
 
-          instruction1.aliases(instruction2).each do |(label1, label2)|
-            new_instruction = EqualInstruction.new(label1, label2)
+          puts "#{index} / #{total}"
 
-            add_instruction(new_instruction)
+          instructions_to_consider = [
+            *target_to_instruction[target],
+            *from_to_instruction[relative_instruction.from]
+          ].uniq
+
+          0.upto(instructions_to_consider.size - 2) do |i|
+            (i + 1).upto(instructions_to_consider.size - 1) do |j|
+              instruction1 = instructions_to_consider[i]
+              instruction2 = instructions_to_consider[j]
+
+              instruction1.aliases(instruction2).each do |(label1, label2)|
+                new_instruction = EqualInstruction.new(label1, label2)
+
+                mutex.synchronize do
+                  add_instruction(new_instruction)
+                end
+              end
+            end
           end
         end
       end
     end
+
+    relative_instructions.each.with_index do |relative_instruction, index|
+      break if added_since_undirty > 1000
+
+      work_queue << [relative_instruction, index]
+    end
+
+    work_queue.close
+    threads.each(&:join)
   end
 
   def add_computed_relative_instructions

@@ -1,5 +1,7 @@
 #!/usr/bin/env ruby
 
+# 17157,12504 is wrong!
+
 require "pry"
 require "pry-byebug"
 
@@ -20,6 +22,10 @@ class InstructionResolver
 
       add_instruction(instruction, add_inferred: true)
     end
+  end
+
+  def resolve_until(label)
+    return if location_of(label, resolve: false)
 
     while dirty?
       undirty!
@@ -27,12 +33,12 @@ class InstructionResolver
       $i ||= 0
       $i += 1
       puts "looping #{$i} times"
-      # puts "add_computed_relative_instructions"
-      # add_computed_relative_instructions
+      puts "add_computed_relative_instructions"
+      add_computed_relative_instructions
       # puts "add_relative_positions_from_between_positions"
       # add_relative_positions_from_between_positions
       puts "add_equality_instructions_for_aliases"
-      add_equality_instructions_for_aliases
+      add_equality_instructions_for_aliases(label)
 
       puts "uniq_instructions"
       uniq_instructions
@@ -79,17 +85,37 @@ class InstructionResolver
     all_instructions.select { it.is_a?(EqualInstruction) }.each do |instruction|
       from, to = [instruction.target, instruction.other].sort
 
+      if from == :VWSPC && to == :WW
+        binding.pry
+      end
+
       aliases[from] = to
     end
 
     unless aliases.empty?
       dirty!
       all_instructions.each { it.apply_aliases(aliases) }
+
+      aliases.each_pair do |from, to|
+        old_coords = label_to_location.delete(from)
+
+        if old_coords
+          if label_to_location[to] && label_to_location[to] != old_coords
+            binding.pry
+            raise "Wtf mismatch for #{from} -> #{to}"
+          end
+
+          label_to_location[to] = old_coords
+        end
+      end
+
+      uniq_instructions
     end
   end
 
-  def location_of(label)
+  def location_of(label, resolve: true)
     unless label_to_location.key?(label)
+      resolve_until(label) if resolve
       location_label_to_instructions[label]&.each { resolve(it) }
     end
 
@@ -149,7 +175,7 @@ class InstructionResolver
 
   def all_instructions = location_label_to_instructions.values.flatten
 
-  def add_equality_instructions_for_aliases
+  def add_equality_instructions_for_aliases(target_label)
     instructions = all_instructions
 
     puts "#{instructions.size} instructions to consider for aliases"
@@ -177,10 +203,19 @@ class InstructionResolver
 
     relative_instructions = class_to_batch[RelativeLocationInstruction]
 
-    raise "yay!!!" if location_of(:X)
+    return if location_of(target_label, resolve: false)
 
-    @resolved_relative_instructions ||= Set.new
-    relative_instructions.reject! { @resolved_relative_instructions.include?(it.target) }
+    unless @to_resolve_relative_labels
+      @to_resolve_relative_labels = relative_instructions.select do |i|
+        i.target == :X || i.from = :X
+      end
+
+      raise "no labels wtf" if @to_resolve_relative_labels.empty?
+    end
+
+    @resolved_relative_labels ||= Set.new
+
+    relative_instructions.reject! { @resolved_relative_labels.include?(it.target) }
 
     target_to_instruction = relative_instructions.group_by(&:target)
     from_to_instruction = relative_instructions.group_by(&:from)
@@ -192,7 +227,7 @@ class InstructionResolver
 
       target = relative_instruction.target
 
-      @resolved_relative_instructions << target
+      @resolved_relative_labels << target
 
       puts "#{index} / #{total}"
 
@@ -219,19 +254,37 @@ class InstructionResolver
   def add_computed_relative_instructions
     relative_instructions = all_instructions.select { it.is_a?(RelativeLocationInstruction) }
 
+    @already_computed_relative_labels ||= Set.new
+
+    relative_instructions.reject! { @already_computed_relative_labels.include?(it.target) }
+
     from_to_instruction = relative_instructions.group_by(&:from)
 
-    relative_instructions.each do |instruction|
-      if from_to_instruction.key?(instruction.target)
-        from_to_instruction[instruction.target].each do |from_instruction|
-          next if from_instruction.target == instruction.from
+    tries = 0
 
-          dx = instruction.dx + from_instruction.dx
-          dy = instruction.dy + from_instruction.dy
+    relative_instructions.each do |instruction2|
+      return if tries > 1000
 
-          new_instruction = RelativeLocationInstruction.new(
-            from_instruction.target, dx, dy, instruction.from
-          )
+      tries += 1
+
+      @already_computed_relative_labels << instruction2.target
+
+      if from_to_instruction.key?(instruction2.target)
+        # instruction2 goes from A (from) to B (target2)
+        # instruction1 goes from B (from) to C (target1)
+        from_to_instruction[instruction2.target].each do |instruction1|
+          next if instruction1.target == instruction2.from
+
+          dx = instruction2.dx + instruction1.dx
+          dy = instruction2.dy + instruction1.dy
+
+          new_instruction = if dx.zero? && dy.zero?
+                              EqualInstruction.new(instruction1.target, instruction2.from)
+                            else
+                              RelativeLocationInstruction.new(
+                                instruction1.target, dx, dy, instruction2.from
+                              )
+                            end
 
           add_instruction(new_instruction)
         end
@@ -407,7 +460,7 @@ class Instruction
   end
 
   def label_to_s(label)
-    coords = $resolver.location_of(label)
+    coords = $resolver.location_of(label, resolve: false)
     coords = coords ? coords.inspect : ""
     "#{label}#{coords}"
   end
@@ -439,7 +492,11 @@ class RelativeLocationInstruction < Instruction
     self.dx = dx.to_i
     self.dy = dy.to_i
 
-    # binding.pry if self.dx.zero? && self.dy.zero?
+    if self.dx.zero? && self.dy.zero?
+      if [from, target].intersect?([:VWSPC, :WW, :X])
+        binding.pry
+      end
+    end
   end
 
   def unresolved_labels(label_to_location)
@@ -515,6 +572,7 @@ class BetweenLocationsInstruction < Instruction
     ]
   end
 
+  # TODO: does calling this invalidate its position in any sets or hashes??
   def apply_aliases(aliases)
     super
 
@@ -589,6 +647,12 @@ class EqualInstruction < Instruction
   def initialize(target, other)
     super(target)
     self.other = other.to_sym
+
+    from, to = [target, other].sort
+
+    if from == :VWSPC && to == :WW
+      binding.pry
+    end
   end
 
   def unresolved_labels(label_to_location)
@@ -618,11 +682,4 @@ input_data = File.read(input_filename).strip
 resolver = InstructionResolver.new(input_data)
 
 # puts resolver.location_of(:SHOVEL).join(",")
-pp resolver.location_of(:X) # .join(",")
-
-# tree = resolver.unresolvable_tree_for(:X)
-# binding.pry
-
-puts "hi"
-
-# any pairs of relative instructions with identical but opposite deltas?? that's between.
+puts resolver.location_of(:X).join(",")

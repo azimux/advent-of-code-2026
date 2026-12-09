@@ -20,7 +20,10 @@ class InstructionResolver
   attr_accessor :label_to_location,
                 :target_to_instructions,
                 :label_to_instructions,
-                :all_instructions
+                :all_instructions,
+                :unconsidered_instructions,
+                :label_to_unconsidered_instructions
+
   attr_reader :added_since_undirty
 
   def initialize(instructions_text)
@@ -29,8 +32,10 @@ class InstructionResolver
 
     self.target_to_instructions = {}
     self.label_to_instructions = {}
+    self.label_to_unconsidered_instructions = {}
     self.label_to_location = {}
     self.all_instructions = Set.new
+    self.unconsidered_instructions = Set.new
 
     instructions_text.split("\n").each do |instruction_text|
       instruction = Instruction.new(instruction_text)
@@ -38,9 +43,11 @@ class InstructionResolver
       if instruction.is_a?(ExactLocationInstruction)
         label_to_location[instruction.target] = [instruction.x, instruction.y]
       else
-        add_instruction(instruction, add_inferred: true)
+        unconsidered_instructions << instruction
       end
     end
+
+    dirty!
   end
 
   def resolve_until(label)
@@ -48,6 +55,17 @@ class InstructionResolver
 
     last_resolved_instruction_count = nil
     last_instruction_count = nil
+
+    unconsidered_instructions.each do |instruction|
+      if instruction.all_labels.include?(label)
+        add_instruction(instruction)
+      end
+
+      # binding.pry
+
+      puts "add_unconsidered_instructions"
+      add_unconsidered_instructions
+    end
 
     while dirty? && !location_of(label, resolve: false)
       new_instruction_count = instruction_count
@@ -88,6 +106,12 @@ class InstructionResolver
 
       puts "create_relative_instructions_for_all_resolved_points"
       create_relative_instructions_for_all_resolved_points
+
+      if !dirty? && !location_of(label, resolve: false)
+        binding.pry
+        puts "add_unconsidered_instructions"
+        add_unconsidered_instructions
+      end
     end
   end
 
@@ -121,7 +145,14 @@ class InstructionResolver
   end
 
   def instruction_count = all_instructions.size
-  def resolved_instruction_count = all_instructions.count { label_to_location.key?(it) }
+
+  def resolved_instruction_count
+    all_instructions.count do |instruction|
+      instruction.all_labels.all? do |label|
+        label_to_location.key?(label)
+      end
+    end
+  end
 
   def each_location
     label_to_location.each_pair do |label, (x, y)|
@@ -165,6 +196,7 @@ class InstructionResolver
 
     return if all_instructions.include?(instruction)
 
+    unconsidered_instructions.delete(instruction)
     all_instructions << instruction
 
     changed = false
@@ -216,11 +248,11 @@ class InstructionResolver
   end
 
   def reindex!
-    self.target_to_instructions = all_instructions.reject(&:pointless?).group_by(&:target)
-
     new_target_to_instructions = {}
     new_label_to_instructions = {}
+    new_label_to_unconsidered_instructions = {}
     new_all_instructions = Set.new
+    new_unconsidered_instructions = Set.new
 
     all_instructions.uniq.each do |instruction|
       next if instruction.pointless?
@@ -237,9 +269,22 @@ class InstructionResolver
       end
     end
 
+    unconsidered_instructions.uniq.each do |instruction|
+      next if instruction.pointless?
+
+      new_unconsidered_instructions << instruction
+
+      instruction.each_label do |label|
+        instructions = new_label_to_unconsidered_instructions[label] ||= []
+        instructions << instruction
+      end
+    end
+
     self.target_to_instructions = new_target_to_instructions
     self.label_to_instructions = new_label_to_instructions
     self.all_instructions = new_all_instructions
+    self.unconsidered_instructions = new_unconsidered_instructions
+    self.label_to_unconsidered_instructions = new_label_to_unconsidered_instructions
   end
 
   def apply_alias(*labels)
@@ -257,12 +302,21 @@ class InstructionResolver
       label_to_location[to] = old_coords
     end
 
+    needs_reindex = false
+
     instructions_to_change = label_to_instructions[from]
-    return if instructions_to_change.empty?
+    unless instructions_to_change.empty?
+      needs_reindex = true
+      instructions_to_change.each { it.apply_alias(from, to) }
+    end
 
-    instructions_to_change.each { it.apply_alias(from, to) }
+    instructions_to_change = label_to_unconsidered_instructions[from]
+    if instructions_to_change&.any?
+      needs_reindex = true
+      instructions_to_change.each { it.apply_alias(from, to) }
+    end
 
-    reindex!
+    reindex! if needs_reindex
   end
 
   def increase_added_since_undirty! = @added_since_undirty += 1
@@ -332,6 +386,32 @@ class InstructionResolver
     end
 
     add_instruction(instruction_to_add)
+  end
+
+  def add_unconsidered_instructions
+    return if unconsidered_instructions.empty?
+
+    to_add = unconsidered_instructions.select do |unconsidered_instruction|
+      unconsidered_instruction.all_labels.any? do |label|
+        label_to_location.key?(label)
+      end
+    end
+
+    if to_add.empty?
+      to_add = unconsidered_instructions.select do |unconsidered_instruction|
+        unconsidered_instruction.all_labels.any? do |label|
+          label_to_instructions.key?(label)
+        end
+      end
+    end
+
+    if to_add.empty?
+      binding.pry
+      # Do we want to throttle this maybe??
+      to_add = unconsidered_instructions
+    end
+
+    to_add.each { add_instruction(it, add_inferred: true) }
   end
 
   def resolve_overlapping_between_instructions

@@ -51,7 +51,9 @@ class InstructionResolver
       resolve_everything
       puts "resolve_overlapping_between_instructions"
       resolve_overlapping_between_instructions
-      # binding.pry if any_hidden_between_instructions?
+      # if any_hidden_between_instructions?
+      #   raise "there's hidden between instructions!!!"
+      # end
 
       puts "create_relative_instructions_for_all_resolved_points"
       create_relative_instructions_for_all_resolved_points
@@ -420,7 +422,7 @@ class InstructionResolver
 
       relative_instructions.each do |relative_instruction|
         if points.include?(relative_instruction.target) && points.include?(relative_instruction.from)
-          binding.pry
+          raise "there's relative instructions to add!!"
         end
       end
     end

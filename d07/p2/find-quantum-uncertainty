@@ -99,10 +99,6 @@ class LocationSpace
   end
 
   def resolve_label(label, coords)
-    binding.pry unless label.is_a?(Symbol)
-    if label.to_s =~ /\d/
-      binding.pry
-    end
     label_to_location[label] = coords
   end
 
@@ -123,6 +119,7 @@ class Instruction
   attr_accessor :location_space
 
   def initialize(location_space) = self.location_space = location_space
+  def coordinates_of(label) = location_space.coordinates_of(label)
 end
 
 class ExactLocationInstruction < Instruction
@@ -164,13 +161,13 @@ class RelativeLocationInstruction < Instruction
   def labels = [from, to]
 
   def attempt_to_resolve
-    from_coords = location_space.coordinates_of(from)
+    from_coords = coordinates_of(from)
 
     if from_coords
       location_space.resolve_label(to, from_coords + vector)
       location_space.instruction_resolved(self)
     else
-      to_coords = location_space.coordinates_of(to)
+      to_coords = coordinates_of(to)
 
       if to_coords
         location_space.resolve_label(from, to_coords - vector)
@@ -193,7 +190,37 @@ class BetweenLocationsInstruction < Instruction
   def labels = [*outer, center]
 
   def attempt_to_resolve
-    # TODO: implement
+    a, c = outer
+
+    center_coords = coordinates_of(center)
+    a_coords = coordinates_of(a)
+
+    if center_coords
+      if a_coords
+        delta = center_coords - a_coords
+
+        location_space.resolve_label(c, center_coords + delta)
+        location_space.instruction_resolved(self)
+      else
+        c_coords = coordinates_of(c)
+
+        if c_coords
+          delta = center_coords - c_coords
+
+          location_space.resolve_label(a, center_coords + delta)
+          location_space.instruction_resolved(self)
+        end
+      end
+    else
+      c_coords = coordinates_of(c)
+
+      if a_coords && c_coords
+        center_coords = Coordinates[(a_coords.x + c_coords.x) / 2, (a_coords.y + c_coords.y) / 2]
+
+        location_space.resolve_label(center, center_coords)
+        location_space.instruction_resolved(self)
+      end
+    end
   end
 end
 
@@ -209,5 +236,3 @@ location_space.label_to_location.each_pair do |label, location|
 end
 
 # puts location_space
-# puts "SHOVEL: #{resolver.location_of(:SHOVEL).join(",").inspect}"
-# puts "X: #{resolver.location_of(:X)&.join(",").inspect}"

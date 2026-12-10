@@ -18,11 +18,11 @@ class Vector
   end
 
   def -@
-    self.class[-x, -y]
+    Vector[-x, -y]
   end
 
   def +(other)
-    self.class[x + other.x, y + other.y]
+    Vector[x + other.x, y + other.y]
   end
 
   def -(other)
@@ -100,9 +100,16 @@ class LocationSpace
 
   def resolve_label(label, coords)
     label_to_location[label] = coords
+
+    instructions_to_resolve = label_to_instructions[label]
+    instructions_to_resolve&.each(&:attempt_to_resolve)
   end
 
   def coordinates_of(label) = label_to_location[label]
+
+  def to_s
+    "resolved labels: #{label_to_location.size} instructions: #{label_to_instructions.size}"
+  end
 end
 
 class Instruction
@@ -133,8 +140,8 @@ class ExactLocationInstruction < Instruction
   end
 
   def attempt_to_resolve
-    location_space.resolve_label(label, coordinates)
     location_space.instruction_resolved(self)
+    location_space.resolve_label(label, coordinates)
   end
 
   def labels = [label]
@@ -164,14 +171,14 @@ class RelativeLocationInstruction < Instruction
     from_coords = coordinates_of(from)
 
     if from_coords
-      location_space.resolve_label(to, from_coords + vector)
       location_space.instruction_resolved(self)
+      location_space.resolve_label(to, from_coords + vector)
     else
       to_coords = coordinates_of(to)
 
       if to_coords
-        location_space.resolve_label(from, to_coords - vector)
         location_space.instruction_resolved(self)
+        location_space.resolve_label(from, to_coords - vector)
       end
     end
   end
@@ -199,16 +206,16 @@ class BetweenLocationsInstruction < Instruction
       if a_coords
         delta = center_coords - a_coords
 
-        location_space.resolve_label(c, center_coords + delta)
         location_space.instruction_resolved(self)
+        location_space.resolve_label(c, center_coords + delta)
       else
         c_coords = coordinates_of(c)
 
         if c_coords
           delta = center_coords - c_coords
 
-          location_space.resolve_label(a, center_coords + delta)
           location_space.instruction_resolved(self)
+          location_space.resolve_label(a, center_coords + delta)
         end
       end
     else
@@ -217,8 +224,8 @@ class BetweenLocationsInstruction < Instruction
       if a_coords && c_coords
         center_coords = Coordinates[(a_coords.x + c_coords.x) / 2, (a_coords.y + c_coords.y) / 2]
 
-        location_space.resolve_label(center, center_coords)
         location_space.instruction_resolved(self)
+        location_space.resolve_label(center, center_coords)
       end
     end
   end
@@ -231,8 +238,9 @@ input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-location_space.label_to_location.each_pair do |label, location|
-  puts "#{label}: #{location}"
-end
+# location_space.label_to_location.each_pair do |label, location|
+#   puts "#{label}: #{location}"
+# end
 
-# puts location_space
+puts
+puts location_space

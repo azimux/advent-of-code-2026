@@ -5,6 +5,16 @@
 require "pry"
 require "pry-byebug"
 
+class Array
+  def pairs
+    0.upto(size - 2) do |i|
+      (i + 1).upto(size - 1) do |j|
+        yield self[i], self[j]
+      end
+    end
+  end
+end
+
 class Vector
   class << self
     alias [] new
@@ -37,7 +47,7 @@ class Vector
   def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y
 end
 
-class Coordinates < Vector; end
+Coordinates = Vector
 
 class LocationSpace
   class << self
@@ -110,6 +120,48 @@ class LocationSpace
   end
 
   def coordinates_of(label) = label_to_location[label]
+
+  def [](label)
+    coords = coordinates_of(label)
+
+    unless coords
+      #   process_relative_instruction_aliases
+      # process_between_aliases
+      # find_hidden_between_instructions
+    end
+
+    coordinates_of(label)
+  end
+
+  def process_relative_instruction_aliases
+    relative_instructions = label_to_instructions.values.select { it.is_a?(RelativeLocationInstruction) }
+
+    aliases = []
+
+    relative_instructions.pairs do |instruction1, instruction2|
+      if instruction1.from == instruction2.from
+        aliases << [instruction1.to, instruction2.to]
+      elsif instruction1.to == instruction2.to
+        aliases << [instruction1.from, instruction2.from]
+      end
+    end
+
+    unless aliases.empty?
+      binding.pry
+    end
+  end
+
+  def process_between_aliases
+    instructions = label_to_instructions.values.select { it.is_a?(BetweenLocationsInstruction) }
+
+    aliases = []
+
+    instructions.pairs do |instruction1, instruction2|
+      if (instruction1.labels & instruction2.labels).size == 2
+        binding.pry
+      end
+    end
+  end
 
   def instructions_for_label(label) = label_to_instructions[label] || []
 
@@ -212,15 +264,15 @@ class BetweenLocationsInstruction < Instruction
 
   def labels = [*outer, center]
 
+  def unresolved_count = labels.map { coordinates_of(it) }.count(&:nil?)
+
   def attempt_to_resolve
-    a, c = outer
+    a, c = outer.to_a
     b = center
 
     a_coords = coordinates_of(a)
     b_coords = coordinates_of(b)
     c_coords = coordinates_of(c)
-
-    unresolved_count = [a_coords, b_coords, c_coords].count(&:nil?)
 
     case unresolved_count
     when 0
@@ -230,11 +282,11 @@ class BetweenLocationsInstruction < Instruction
         if a_coords
           delta = b_coords - a_coords
 
-          RelativeLocationInstruction.create(location_space, a, delta, b)
+          RelativeLocationInstruction.create(location_space, b, delta, c)
         elsif c_coords
           delta = b_coords - c_coords
 
-          RelativeLocationInstruction.create(location_space, c, delta, b)
+          RelativeLocationInstruction.create(location_space, b, delta, a)
         end
       else
         delta = c_coords - a_coords
@@ -289,6 +341,17 @@ class BetweenLocationsInstruction < Instruction
           RelativeLocationInstruction.create(location_space, b, delta, c)
         end
       end
+
+      # look_for_relative_location_in_resolved_points
+    end
+  end
+
+  def look_for_relative_location_in_resolved_points
+    location_space.label_to_location.to_a.pairs do |(label1, coords1), (label2, coords2)|
+      puts "label1: #{label1}"
+      puts "coords1: #{coords1}"
+      puts "label2: #{label2}"
+      puts "coords2: #{coords2}"
     end
   end
 end
@@ -305,4 +368,6 @@ location_space = LocationSpace.parse(input_data)
 # end
 
 puts
-puts location_space
+puts location_space[:SHOVEL]
+
+puts

@@ -5,53 +5,71 @@
 # require "pry"
 # require "pry-byebug"
 
-class Array
-  def pairs
-    0.upto(size - 2) do |i|
-      (i + 1).upto(size - 1) do |j|
-        yield self[i], self[j]
-      end
-    end
-  end
-end
-
-class Coordinates
+class Vector
   class << self
     alias [] new
   end
 
   attr_accessor :x, :y
-  def initialize(x,y) = self.x ,  self.y = x,y
-end
 
-class LocationSpace
-  def initialize(instructions_text)
-    instructions_text.split("\n").each { parse(it) }
+  def initialize(x, y)
+    self.x = x
+    self.y = y
   end
 
-  def parse(instruction_text)
-    int = /([-+]?\d+)/
-    label = /([A-Z]+)/
+  def -@ = self.class[-x, -y]
+end
 
-    case instruction_text
-    when /\A#{label} is at #{int},#{int}\z/
-      target = $1.to_sym
-      coords = Coordinates[$2.to_i, $3.to_i]
-      ExactLocationInstruction.create(self, target, coords)
-    when /\A#{label} is #{int},#{int} from #{label}\z/
-      # pick up here!
-      RelativeLocationInstruction.create((self, $1.to_sym, $2.to_i, $3.to_i))
-    when /\A#{label} is between #{label} and #{label}\z/
-      BetweenLocationsInstruction
-    else raise "not sure how to parse #{instruction_text}"
-    end.create(self, *$~[1..])
+class Coordinates < Vector; end
+
+class LocationSpace
+  class << self
+    def parse(instructions_text)
+      location_space = new
+
+      instructions_text.split("\n").each do |instruction_text|
+        int_regex = /([-+]?\d+)/
+        label_regex = /([A-Z]+)/
+        vector_regex = /#{int_regex},#{int_regex}/
+
+        case instruction_text
+        when /\A#{label_regex} is at #{vector_regex}\z/
+          label = $1.to_sym
+          coords = Coordinates[$2.to_i, $3.to_i]
+
+          ExactLocationInstruction.create(location_space, label, coords)
+        when /\A#{label_regex} is #{vector_regex} from #{label_regex}\z/
+          from = $1.to_sym
+          vector = Vector[$2.to_i, $3.to_i]
+          to = $2.to_sym
+
+          RelativeLocationInstruction.create(location_space, from, vector, to)
+        when /\A#{label_regex} is between #{label_regex} and #{label_regex}\z/
+          outer1 = $1.to_sym
+          center = $2.to_sym
+          outer2 = $3.to_sym
+
+          BetweenLocationsInstruction.create(location_space, center, [outer1, outer2])
+        else
+          raise "not sure how to parse #{instruction_text}"
+        end
+      end
+
+      location_space
+    end
   end
 end
 
 class Instruction
+  class << self
+    def create(...)
+      new(...)
+    end
+  end
+
   attr_accessor :location_space
 
-  def initialize(location_space) = self.location_space = location_space.to_sym
+  def initialize(location_space) = self.location_space = location_space
 
   def label_to_s(label)
     coords = location_space.coordinates_of(label)
@@ -61,194 +79,43 @@ class Instruction
 end
 
 class ExactLocationInstruction < Instruction
-  attr_accessor :x, :y
+  attr_accessor :label, :coordinates
 
-  def initialize(target, x, y)
-    super(target)
+  def initialize(location_space, label, coordinates)
+    super(location_space)
 
-    self.x = x.to_i
-    self.y = y.to_i
+    self.label = label
+    self.coordinates = coordinates
   end
-
-  def unresolved_labels(...) = raise "wtf"
-  def coordinates(...) = raise "wtf"
-  def aliases(...) = raise "wtf"
-  def apply_alias(...) = raise "wtf"
 end
 
 class RelativeLocationInstruction < Instruction
-  attr_accessor :dx, :dy, :from
+  attr_accessor :from, :vector, :to
 
-  def initialize(target, dx, dy, from)
-    target = target.to_sym
-    from = from.to_sym
-    dx = dx.to_i
-    dy = dy.to_i
+  def initialize(location_space, from, vector, to)
+    super(location_space)
 
-    super(target)
+    y = vector.y
+
+    if y.negative? || (y.zero? && vector.x.negative?)
+      from, to = to, from
+      vector = -vector
+    end
 
     self.from = from
-    self.dx = dx
-    self.dy = dy
-
-    if target.to_s < from.to_s
-      self.target = from
-      self.from = target
-      self.dx = -dx
-      self.dy = -dy
-    end
+    self.to = to
+    self.vector = vector
   end
-
-  def aliases(other)
-    result = []
-
-    return result unless other.class == self.class
-    return result if pointless? || other.pointless?
-
-    if dx == other.dx && dy == other.dy
-      result << [from, other.from] if target == other.target
-      result << [target, other.target] if from == other.from
-    elsif -dx == other.dx && -dy == other.dy
-      result << [from, other.target] if target == other.from
-      result << [target, other.from] if from == other.target
-    end
-
-    result
-  end
-
-  def unresolved_labels(label_to_location)
-    label_to_location.key?(from) ? [] : [from]
-  end
-
-  def all_labels = [target, from]
-
-  def coordinates(label_to_location)
-    x, y = label_to_location[from]
-
-    [x + dx, y + dy]
-  end
-
-  def apply_alias(from, to)
-    super
-    self.from = to if self.from == from
-  end
-
-  def pointless? = from == target
-
-  def potential_alias_variables = [*super, :@from]
-  def ==(other) = super && other.from == from && other.dx == dx && other.dy == dy
-  def hash = [target, dx, dy, from].hash
-
-  def to_s = inspect
-  def inspect = "#{label_to_s(target)} is #{dx},#{dy} from #{label_to_s(from)}"
 end
 
 class BetweenLocationsInstruction < Instruction
-  attr_accessor :point1, :point2
+  attr_accessor :center, :outer
 
-  def initialize(target, point1, point2)
-    point1, point2 = [point1, point2].sort
+  def initialize(location_space, center, outer)
+    super(location_space)
 
-    super(target)
-
-    self.point1 = point1.to_sym
-    self.point2 = point2.to_sym
-  end
-
-  def unresolved_labels(label_to_location)
-    [point1, point2].reject { label_to_location.key?(it) }
-  end
-
-  def all_labels = [target, point1, point2]
-
-  def coordinates(label_to_location)
-    x1, y1 = label_to_location[point1]
-    x2, y2 = label_to_location[point2]
-
-    [(x1 + x2) / 2, (y1 + y2) / 2]
-  end
-
-  def inferred_instructions
-    # 1 T 2
-    [
-      LeapFrogInstruction.new(point2, point1, target),
-      LeapFrogInstruction.new(point1, point2, target)
-    ]
-  end
-
-  def potential_alias_variables
-    [
-      *super,
-      :@point1,
-      :@point2
-    ]
-  end
-
-  def apply_alias(from, to)
-    super
-
-    self.point1 = to if point1 == from
-    self.point2 = to if point2 == from
-
-    self.point1, self.point2 = [point1, point2].sort
-  end
-
-  def ==(other) = super && other.point1 == point1 && other.point2 == point2
-  def hash = [target, point1, point2].hash
-
-  def to_s = inspect
-  def inspect = "#{label_to_s(target)} is between #{label_to_s(point1)} and #{label_to_s(point2)}"
-end
-
-class LeapFrogInstruction < Instruction
-  attr_accessor :jump_from, :jump_over
-
-  def initialize(target, jump_from, jump_over)
-    super(target)
-
-    self.jump_from = jump_from.to_sym
-    self.jump_over = jump_over.to_sym
-  end
-
-  def unresolved_labels(label_to_location)
-    [jump_from, jump_over].reject { label_to_location.key?(it) }
-  end
-
-  def all_labels = [target, jump_from, jump_over]
-
-  def coordinates(label_to_location)
-    # T = JF + 2(JO - JF)
-    # T = JF + 2JO - 2JF
-    # T = -JF + 2JO
-
-    jump_from_x, jump_from_y = label_to_location[jump_from]
-    jump_over_x, jump_over_y = label_to_location[jump_over]
-
-    [-jump_from_x + (2 * jump_over_x), -jump_from_y + (2 * jump_over_y)]
-  end
-
-  def potential_alias_variables
-    [
-      *super,
-      :@jump_over,
-      :@jump_from
-    ]
-  end
-
-  def apply_alias(from, to)
-    super
-
-    self.jump_over = to if jump_over == from
-    self.jump_from = to if jump_from == from
-  end
-
-  def ==(other) = super && other.jump_over == jump_over && other.jump_from == jump_from
-  def hash = [target, jump_over, jump_from].hash
-
-  def to_s = inspect
-
-  def inspect
-    "#{label_to_s(target)} is reachable if you hop over #{label_to_s(jump_over)} from #{label_to_s(jump_from)}"
+    self.center = center
+    self.outer = outer.to_set
   end
 end
 
@@ -257,8 +124,8 @@ input_filename = "input.txt"
 # input_filename = "test_input4.txt"
 input_data = File.read(input_filename).strip
 
-resolver = InstructionResolver.new(input_data)
+location_space = LocationSpace.parse(input_data)
 
-puts
-puts "SHOVEL: #{resolver.location_of(:SHOVEL).join(",").inspect}"
-puts "X: #{resolver.location_of(:X)&.join(",").inspect}"
+puts location_space
+# puts "SHOVEL: #{resolver.location_of(:SHOVEL).join(",").inspect}"
+# puts "X: #{resolver.location_of(:X)&.join(",").inspect}"

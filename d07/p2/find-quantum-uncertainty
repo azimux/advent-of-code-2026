@@ -198,34 +198,31 @@ class BetweenLocationsInstruction < Instruction
 
   def attempt_to_resolve
     a, c = outer
+    b = center
 
-    center_coords = coordinates_of(center)
     a_coords = coordinates_of(a)
+    b_coords = coordinates_of(b)
+    c_coords = coordinates_of(c)
 
-    if center_coords
-      if a_coords
-        delta = center_coords - a_coords
+    unresolved_count = [a_coords, b_coords, c_coords].count(&:nil?)
 
-        location_space.instruction_resolved(self)
-        location_space.resolve_label(c, center_coords + delta)
-      else
-        c_coords = coordinates_of(c)
+    if unresolved_count == 1
+      location_space.instruction_resolved(self)
 
-        if c_coords
-          delta = center_coords - c_coords
+      if b_coords
+        if a_coords
+          delta = b_coords - a_coords
 
-          location_space.instruction_resolved(self)
-          location_space.resolve_label(a, center_coords + delta)
+          location_space.resolve_label(c, b_coords + delta)
+        elsif c_coords
+          delta = b_coords - c_coords
+
+          location_space.resolve_label(a, b_coords + delta)
         end
-      end
-    else
-      c_coords = coordinates_of(c)
+      else
+        b_coords = Coordinates[(a_coords.x + c_coords.x) / 2, (a_coords.y + c_coords.y) / 2]
 
-      if a_coords && c_coords
-        center_coords = Coordinates[(a_coords.x + c_coords.x) / 2, (a_coords.y + c_coords.y) / 2]
-
-        location_space.instruction_resolved(self)
-        location_space.resolve_label(center, center_coords)
+        location_space.resolve_label(b, b_coords)
       end
     end
   end

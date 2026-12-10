@@ -88,21 +88,22 @@ class InstructionResolver
       $i ||= 0
       $i += 1
       puts "looping #{$i} times"
-      puts "add_computed_relative_instructions"
 
+      puts "add_computed_relative_instructions"
       add_computed_relative_instructions
-      # puts "add_relative_positions_from_between_positions"
-      # add_relative_positions_from_between_positions
+      puts "add_relative_positions_from_between_positions"
+      add_relative_positions_from_between_positions
 
       puts "resolve_everything"
       resolve_everything
 
-      puts "resolve_overlapping_between_instructions"
-      resolve_overlapping_between_instructions
+      # informational, not currently hitting
+      # puts "resolve_overlapping_between_instructions"
+      # resolve_overlapping_between_instructions
 
-      # if any_hidden_between_instructions?
-      #   raise "there's hidden between instructions!!!"
-      # end
+      if any_hidden_between_instructions?
+        raise "there's hidden between instructions!!!"
+      end
 
       puts "create_relative_instructions_for_all_resolved_points"
       create_relative_instructions_for_all_resolved_points
@@ -160,6 +161,7 @@ class InstructionResolver
     end
   end
 
+  # TODO: only do this when adding a new instruction!!!!
   def add_computed_relative_instructions
     relative_instructions = all_instructions.select { it.is_a?(RelativeLocationInstruction) }
 
@@ -531,17 +533,40 @@ class RelativeLocationInstruction < Instruction
   attr_accessor :dx, :dy, :from
 
   def initialize(target, dx, dy, from)
+    target = target.to_sym
+    from = from.to_sym
+    dx = dx.to_i
+    dy = dy.to_i
+
     super(target)
 
-    self.from = from.to_sym
-    self.dx = dx.to_i
-    self.dy = dy.to_i
+    self.from = from
+    self.dx = dx
+    self.dy = dy
 
-    if self.dx.zero? && self.dy.zero?
-      if [from, target].intersect?([:VWSPC, :WW, :X])
-        binding.pry
-      end
+    if target.to_s < from.to_s
+      self.target = from
+      self.from = target
+      self.dx = -dx
+      self.dy = -dy
     end
+  end
+
+  def aliases(other)
+    result = []
+
+    return result unless other.class == self.class
+    return result if pointless? || other.pointless?
+
+    if dx == other.dx && dy == other.dy
+      result << [from, other.from] if target == other.target
+      result << [target, other.target] if from == other.from
+    elsif -dx == other.dx && -dy == other.dy
+      result << [from, other.target] if target == other.from
+      result << [target, other.from] if from == other.target
+    end
+
+    result
   end
 
   def unresolved_labels(label_to_location)
@@ -554,10 +579,6 @@ class RelativeLocationInstruction < Instruction
     x, y = label_to_location[from]
 
     [x + dx, y + dy]
-  end
-
-  def inferred_instructions
-    [RelativeLocationInstruction.new(from, -dx, -dy, target)]
   end
 
   def apply_alias(from, to)

@@ -29,6 +29,10 @@ class Vector
     self + -other
   end
 
+  def /(other)
+    Vector[x / other, y / other]
+  end
+
   def to_s = "(#{x},#{y})"
   def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y
 end
@@ -107,6 +111,8 @@ class LocationSpace
 
   def coordinates_of(label) = label_to_location[label]
 
+  def instructions_for_label(label) = label_to_instructions[label] || []
+
   def to_s
     "resolved labels: #{label_to_location.size} instructions: #{label_to_instructions.size}"
   end
@@ -182,6 +188,16 @@ class RelativeLocationInstruction < Instruction
       end
     end
   end
+
+  def delta_for(from, to)
+    if from == self.from && to == self.to
+      delta
+    elsif from == self.to && to == self.from
+      -delta
+    else
+      raise "wtf"
+    end
+  end
 end
 
 class BetweenLocationsInstruction < Instruction
@@ -206,23 +222,72 @@ class BetweenLocationsInstruction < Instruction
 
     unresolved_count = [a_coords, b_coords, c_coords].count(&:nil?)
 
-    if unresolved_count == 1
+    case unresolved_count
+    when 0
       location_space.instruction_resolved(self)
-
+    when 1
       if b_coords
         if a_coords
           delta = b_coords - a_coords
 
-          location_space.resolve_label(c, b_coords + delta)
+          RelativeLocationInstruction.create(location_space, a, delta, b)
         elsif c_coords
           delta = b_coords - c_coords
 
-          location_space.resolve_label(a, b_coords + delta)
+          RelativeLocationInstruction.create(location_space, c, delta, b)
         end
       else
-        b_coords = Coordinates[(a_coords.x + c_coords.x) / 2, (a_coords.y + c_coords.y) / 2]
+        delta = c_coords - a_coords
 
-        location_space.resolve_label(b, b_coords)
+        RelativeLocationInstruction.create(location_space, a, delta / 2, b)
+      end
+    when 2
+      # if we know A and there's a relative instruction between B and C, we can resolve!
+      if a_coords
+        b_instructions = location_space.instructions_for_label(b)
+        c_instructions = location_space.instructions_for_label(c)
+
+        r = (b_instructions & c_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        raise "wtf" if r.size > 1
+
+        r = r.first
+
+        if r
+          raise "yay!"
+          delta = r.delta_for(b, c)
+
+          RelativeLocationInstruction.create(location_space, a, delta, b)
+        end
+      elsif b_coords
+        a_instructions = location_space.instructions_for_label(a)
+        c_instructions = location_space.instructions_for_label(c)
+
+        r = (a_instructions & c_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        raise "wtf" if r.size > 1
+
+        r = r.first
+
+        if r
+          raise "yay!"
+          delta = r.delta_for(a, c)
+
+          RelativeLocationInstruction.create(location_space, a, delta / 2, b)
+        end
+      elsif c_coords
+        b_instructions = location_space.instructions_for_label(b)
+        a_instructions = location_space.instructions_for_label(a)
+
+        r = (b_instructions & a_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        raise "wtf" if r.size > 1
+
+        r = r.first
+
+        if r
+          raise "yay!"
+          delta = r.delta_for(a, b)
+
+          RelativeLocationInstruction.create(location_space, b, delta, c)
+        end
       end
     end
   end

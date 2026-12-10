@@ -2,8 +2,8 @@
 
 # 17157,12504 is wrong!
 
-# require "pry"
-# require "pry-byebug"
+require "pry"
+require "pry-byebug"
 
 class Vector
   class << self
@@ -17,7 +17,18 @@ class Vector
     self.y = y
   end
 
-  def -@ = self.class[-x, -y]
+  def -@
+    self.class[-x, -y]
+  end
+
+  def +(other)
+    self.class[x + other.x, y + other.y]
+  end
+
+  def -(other)
+    self + -other
+  end
+
   def to_s = "(#{x},#{y})"
   def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y
 end
@@ -43,7 +54,7 @@ class LocationSpace
         when /\A#{label_regex} is #{vector_regex} from #{label_regex}\z/
           from = $1.to_sym
           vector = Vector[$2.to_i, $3.to_i]
-          to = $2.to_sym
+          to = $4.to_sym
 
           RelativeLocationInstruction.create(location_space, from, vector, to)
         when /\A#{label_regex} is between #{label_regex} and #{label_regex}\z/
@@ -61,23 +72,41 @@ class LocationSpace
     end
   end
 
-  attr_accessor :label_to_location
+  attr_accessor :label_to_location, :label_to_instructions
 
   def initialize
     self.label_to_location = {}
+    self.label_to_instructions = {}
   end
 
   def instruction_created(instruction)
-    case instruction
-    when ExactLocationInstruction
-      label_to_location[instruction.label] = instruction.coordinates
-    when RelativeLocationInstruction
-    when BetweenLocationsInstruction
-
-    else
-      raise "wtf"
+    instruction.labels.each do |label|
+      instructions = label_to_instructions[label] ||= []
+      instructions << instruction
     end
   end
+
+  def instruction_resolved(instruction)
+    # I don't think we should remove the between instructions, right?
+    instruction.labels.each do |label|
+      next unless label_to_instructions.key?(label)
+
+      instructions = label_to_instructions[label]
+      instructions.delete(instruction)
+
+      label_to_instructions.delete(label) if instructions.empty?
+    end
+  end
+
+  def resolve_label(label, coords)
+    binding.pry unless label.is_a?(Symbol)
+    if label.to_s =~ /\d/
+      binding.pry
+    end
+    label_to_location[label] = coords
+  end
+
+  def coordinates_of(label) = label_to_location[label]
 end
 
 class Instruction
@@ -86,18 +115,14 @@ class Instruction
       instruction = new(location_space, ...)
 
       location_space.instruction_created(instruction)
+
+      instruction.attempt_to_resolve
     end
   end
 
   attr_accessor :location_space
 
   def initialize(location_space) = self.location_space = location_space
-
-  def label_to_s(label)
-    coords = location_space.coordinates_of(label)
-    coords = coords ? coords.inspect : ""
-    "#{label}#{coords}"
-  end
 end
 
 class ExactLocationInstruction < Instruction
@@ -109,6 +134,13 @@ class ExactLocationInstruction < Instruction
     self.label = label
     self.coordinates = coordinates
   end
+
+  def attempt_to_resolve
+    location_space.resolve_label(label, coordinates)
+    location_space.instruction_resolved(self)
+  end
+
+  def labels = [label]
 end
 
 class RelativeLocationInstruction < Instruction
@@ -128,6 +160,24 @@ class RelativeLocationInstruction < Instruction
     self.to = to
     self.vector = vector
   end
+
+  def labels = [from, to]
+
+  def attempt_to_resolve
+    from_coords = location_space.coordinates_of(from)
+
+    if from_coords
+      location_space.resolve_label(to, from_coords + vector)
+      location_space.instruction_resolved(self)
+    else
+      to_coords = location_space.coordinates_of(to)
+
+      if to_coords
+        location_space.resolve_label(from, to_coords - vector)
+        location_space.instruction_resolved(self)
+      end
+    end
+  end
 end
 
 class BetweenLocationsInstruction < Instruction
@@ -138,6 +188,12 @@ class BetweenLocationsInstruction < Instruction
 
     self.center = center
     self.outer = outer.to_set
+  end
+
+  def labels = [*outer, center]
+
+  def attempt_to_resolve
+    # TODO: implement
   end
 end
 

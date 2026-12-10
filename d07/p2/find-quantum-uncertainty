@@ -18,6 +18,8 @@ class Vector
   end
 
   def -@ = self.class[-x, -y]
+  def to_s = "(#{x},#{y})"
+  def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y
 end
 
 class Coordinates < Vector; end
@@ -58,12 +60,32 @@ class LocationSpace
       location_space
     end
   end
+
+  attr_accessor :label_to_location
+
+  def initialize
+    self.label_to_location = {}
+  end
+
+  def instruction_created(instruction)
+    case instruction
+    when ExactLocationInstruction
+      label_to_location[instruction.label] = instruction.coordinates
+    when RelativeLocationInstruction
+    when BetweenLocationsInstruction
+
+    else
+      raise "wtf"
+    end
+  end
 end
 
 class Instruction
   class << self
-    def create(...)
-      new(...)
+    def create(location_space, ...)
+      instruction = new(location_space, ...)
+
+      location_space.instruction_created(instruction)
     end
   end
 
@@ -126,6 +148,10 @@ input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-puts location_space
+location_space.label_to_location.each_pair do |label, location|
+  puts "#{label}: #{location}"
+end
+
+# puts location_space
 # puts "SHOVEL: #{resolver.location_of(:SHOVEL).join(",").inspect}"
 # puts "X: #{resolver.location_of(:X)&.join(",").inspect}"

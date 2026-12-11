@@ -62,21 +62,19 @@ class LocationSpace
         case instruction_text
         when /\A#{label_regex} is at #{vector_regex}\z/
           label = $1.to_sym
-          coords = Coordinates[$2.to_i, $3.to_i]
-
-          ExactLocationInstruction.create(location_space, label, coords)
+          location_space.resolve_label(label, Coordinates[$2.to_i, $3.to_i])
         when /\A#{label_regex} is #{vector_regex} from #{label_regex}\z/
           from = $1.to_sym
           vector = Vector[$2.to_i, $3.to_i]
           to = $4.to_sym
 
-          RelativeLocationInstruction.create(location_space, from, vector, to)
+          RelativeInstruction.create(location_space, from, vector, to)
         when /\A#{label_regex} is between #{label_regex} and #{label_regex}\z/
           outer1 = $1.to_sym
           center = $2.to_sym
           outer2 = $3.to_sym
 
-          BetweenLocationsInstruction.create(location_space, center, [outer1, outer2])
+          BetweenInstruction.create(location_space, center, [outer1, outer2])
         else
           raise "not sure how to parse #{instruction_text}"
         end
@@ -149,25 +147,7 @@ class Instruction
   def coordinates_of(label) = location_space.coordinates_of(label)
 end
 
-class ExactLocationInstruction < Instruction
-  attr_accessor :label, :coordinates
-
-  def initialize(location_space, label, coordinates)
-    super(location_space)
-
-    self.label = label
-    self.coordinates = coordinates
-  end
-
-  def attempt_to_resolve
-    location_space.instruction_resolved(self)
-    location_space.resolve_label(label, coordinates)
-  end
-
-  def labels = [label]
-end
-
-class RelativeLocationInstruction < Instruction
+class RelativeInstruction < Instruction
   attr_accessor :from, :vector, :to
 
   def initialize(location_space, from, vector, to)
@@ -214,7 +194,7 @@ class RelativeLocationInstruction < Instruction
   end
 end
 
-class BetweenLocationsInstruction < Instruction
+class BetweenInstruction < Instruction
   attr_accessor :center, :outer
 
   def initialize(location_space, center, outer)
@@ -244,16 +224,16 @@ class BetweenLocationsInstruction < Instruction
         if a_coords
           delta = b_coords - a_coords
 
-          RelativeLocationInstruction.create(location_space, b, delta, c)
+          RelativeInstruction.create(location_space, b, delta, c)
         elsif c_coords
           delta = b_coords - c_coords
 
-          RelativeLocationInstruction.create(location_space, b, delta, a)
+          RelativeInstruction.create(location_space, b, delta, a)
         end
       else
         delta = c_coords - a_coords
 
-        RelativeLocationInstruction.create(location_space, a, delta / 2, b)
+        RelativeInstruction.create(location_space, a, delta / 2, b)
       end
     when 2
       # if we know A and there's a relative instruction between B and C, we can resolve!
@@ -261,7 +241,7 @@ class BetweenLocationsInstruction < Instruction
         b_instructions = location_space.instructions_for_label(b)
         c_instructions = location_space.instructions_for_label(c)
 
-        r = (b_instructions & c_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        r = (b_instructions & c_instructions).select { it.is_a?(RelativeInstruction) }
         raise "wtf" if r.size > 1
 
         r = r.first
@@ -270,13 +250,13 @@ class BetweenLocationsInstruction < Instruction
           raise "yay!"
           delta = r.delta_for(b, c)
 
-          RelativeLocationInstruction.create(location_space, a, delta, b)
+          RelativeInstruction.create(location_space, a, delta, b)
         end
       elsif b_coords
         a_instructions = location_space.instructions_for_label(a)
         c_instructions = location_space.instructions_for_label(c)
 
-        r = (a_instructions & c_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        r = (a_instructions & c_instructions).select { it.is_a?(RelativeInstruction) }
         raise "wtf" if r.size > 1
 
         r = r.first
@@ -285,13 +265,13 @@ class BetweenLocationsInstruction < Instruction
           raise "yay!"
           delta = r.delta_for(a, c)
 
-          RelativeLocationInstruction.create(location_space, a, delta / 2, b)
+          RelativeInstruction.create(location_space, a, delta / 2, b)
         end
       elsif c_coords
         b_instructions = location_space.instructions_for_label(b)
         a_instructions = location_space.instructions_for_label(a)
 
-        r = (b_instructions & a_instructions).select { it.is_a?(RelativeLocationInstruction) }
+        r = (b_instructions & a_instructions).select { it.is_a?(RelativeInstruction) }
         raise "wtf" if r.size > 1
 
         r = r.first
@@ -300,7 +280,7 @@ class BetweenLocationsInstruction < Instruction
           raise "yay!"
           delta = r.delta_for(a, b)
 
-          RelativeLocationInstruction.create(location_space, b, delta, c)
+          RelativeInstruction.create(location_space, b, delta, c)
         end
       end
     end

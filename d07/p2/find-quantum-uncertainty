@@ -125,6 +125,10 @@ class LocationSpace
 
   def instructions_for_label(label) = label_to_instructions[label] || []
 
+  def alias_found(from, to)
+    puts "alias found!!! #{from} to #{to}"
+  end
+
   def to_s
     "resolved labels: #{label_to_location.size} instructions: #{label_to_instructions.size}"
   end
@@ -375,14 +379,89 @@ class BetweenInstruction < Instruction
         end
       end
     end
+
+    check_for_aliases unless resolved?
+  end
+
+  def check_for_aliases
+    my_labels = labels.to_set
+    my_resolved_labels, my_unresolved_labels = my_labels.partition { coordinates_of(it) }.map(&:to_set)
+
+    if my_resolved_labels.size == 1
+      my_resolved_label = my_resolved_labels.first
+
+      candidates = location_space.label_to_instructions[my_resolved_label].select do
+        it.is_a?(BetweenInstruction)
+      end
+
+      candidates.each do |candidate|
+        candidate_labels = candidate.labels.to_set
+
+        candidate_resolved, candidate_unresolved = candidate_labels.partition { coordinates_of(it) }
+        candidate_resolved = candidate_resolved.first
+
+        if candidate_unresolved == my_unresolved_labels
+          if candidate_resolved == my_resolved_label
+            raise "wtf"
+          end
+
+          if center == my_resolved_label && candidate_resolved == candidate.center
+            raise "alias found yay!"
+          end
+
+          # A B C
+          #   B C Z
+          #
+          # A   B    C
+          # A Y B
+
+          # A B C
+          # X B C
+          # A B C
+          #   B C X
+
+          # A B C
+          # A X C
+        end
+      end
+    end
+  end
+
+  def check_for_aliases
+    my_labels = labels.to_set
+
+    my_labels.to_a[1..].each do |lookup_label|
+      if location_space.label_to_instructions[lookup_label].nil?
+        binding.pry
+      end
+      location_space.label_to_instructions[lookup_label].each do |candidate|
+        next unless candidate.is_a?(BetweenInstruction)
+
+        candidate_labels = candidate.labels
+
+        in_common = (candidate_labels.to_a & my_labels.to_a)
+
+        if in_common.size == 2
+          translate = ->(label) { in_common.include?(label) ? label : nil }
+
+          if translate.call(center) == translate.call(candidate.center)
+            if outer.map(&translate).to_set == candidate.outer.map(&translate).to_set
+              from, to = [*my_labels, *candidate_labels] - in_common
+
+              location_space.alias_found(from, to)
+            end
+          end
+        end
+      end
+    end
   end
 end
 
-input_filename = "input.txt"
+# input_filename = "input.txt"
+input_filename = "test_input2.txt"
 # input_filename = "test_input3.txt"
-# input_filename = "test_input4.txt"
 input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-puts location_space[:SHOVEL]
+puts location_space[:X]

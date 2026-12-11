@@ -122,45 +122,7 @@ class LocationSpace
   def coordinates_of(label) = label_to_location[label]
 
   def [](label)
-    coords = coordinates_of(label)
-
-    unless coords
-      #   process_relative_instruction_aliases
-      # process_between_aliases
-      # find_hidden_between_instructions
-    end
-
     coordinates_of(label)
-  end
-
-  def process_relative_instruction_aliases
-    relative_instructions = label_to_instructions.values.select { it.is_a?(RelativeLocationInstruction) }
-
-    aliases = []
-
-    relative_instructions.pairs do |instruction1, instruction2|
-      if instruction1.from == instruction2.from
-        aliases << [instruction1.to, instruction2.to]
-      elsif instruction1.to == instruction2.to
-        aliases << [instruction1.from, instruction2.from]
-      end
-    end
-
-    unless aliases.empty?
-      binding.pry
-    end
-  end
-
-  def process_between_aliases
-    instructions = label_to_instructions.values.select { it.is_a?(BetweenLocationsInstruction) }
-
-    aliases = []
-
-    instructions.pairs do |instruction1, instruction2|
-      if (instruction1.labels & instruction2.labels).size == 2
-        binding.pry
-      end
-    end
   end
 
   def instructions_for_label(label) = label_to_instructions[label] || []
@@ -341,17 +303,6 @@ class BetweenLocationsInstruction < Instruction
           RelativeLocationInstruction.create(location_space, b, delta, c)
         end
       end
-
-      # look_for_relative_location_in_resolved_points
-    end
-  end
-
-  def look_for_relative_location_in_resolved_points
-    location_space.label_to_location.to_a.pairs do |(label1, coords1), (label2, coords2)|
-      puts "label1: #{label1}"
-      puts "coords1: #{coords1}"
-      puts "label2: #{label2}"
-      puts "coords2: #{coords2}"
     end
   end
 end
@@ -363,11 +314,4 @@ input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-# location_space.label_to_location.each_pair do |label, location|
-#   puts "#{label}: #{location}"
-# end
-
-puts
 puts location_space[:SHOVEL]
-
-puts

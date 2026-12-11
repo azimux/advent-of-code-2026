@@ -147,12 +147,83 @@ class Instruction
 
   def initialize(location_space) = self.location_space = location_space
   def coordinates_of(label) = location_space.coordinates_of(label)
+  def resolved? = labels.all? { coordinates_of(it) }
 end
 
 class RelativeInstruction < Instruction
   class << self
-    def create(...)
-      super
+    def create(*args)
+      if exists?(*args)
+        raise "already exists!! #{args.inspect}"
+      end
+
+      super.tap { stitch_up(it) unless it.resolved? }
+    end
+
+    def exists?(location_space, from, _vector, to)
+      candidates = location_space.label_to_instructions[from]&.select do
+        it.is_a?(RelativeInstruction)
+      end
+
+      candidates&.any? { it.labels.to_set == Set[from, to] }
+    end
+
+    # A->B +3,0
+    # X->Y +5,0
+    #
+    # add new relative instruction A->X 0,+2, let's derive A->Y instruction
+    #
+    # A->B..
+    # ......
+    # X--->Y
+    #
+    # result: A->Y +5,+2
+
+    # A->B +3,0
+    # Y->X -5,0
+    # added A->X
+    #
+    # A->B..
+    # ......
+    # X--->Y
+    #
+    # New relative instruction A->X 0,+2
+    # result: A->Y +5,+2
+    def stitch_up(new_instruction)
+      location_space = new_instruction.location_space
+
+      from_reachable = new_instruction.from_reachable_relative_instructions
+      return if from_reachable.empty?
+
+      to_reachable = new_instruction.to_reachable_relative_instructions
+      return if to_reachable.empty?
+
+      return if from_reachable.intersect?(to_reachable)
+
+      from_processed = Set.new
+
+      from_reachable.each do |from_instruction|
+        from_instruction.labels.each do |from_label|
+          next if from_processed.include?(from_label)
+
+          from_processed << from_label
+
+          to_reachable.each do |to_instruction|
+            from = (from_instruction.labels - new_instruction.labels).first
+            connection_point = (from_instruction.labels & new_instruction.labels).first
+            from_delta = from_instruction.delta_for(from, connection_point)
+
+            to = (new_instruction.labels - to_instruction.labels).first
+            next if to == connection_point
+
+            to_delta = to_instruction.delta_for(connection_point, to)
+
+            new_delta = from_delta + to_delta
+
+            RelativeInstruction.create(location_space, from, new_delta, to)
+          end
+        end
+      end
     end
   end
 
@@ -193,12 +264,24 @@ class RelativeInstruction < Instruction
 
   def delta_for(from, to)
     if from == self.from && to == self.to
-      delta
+      vector
     elsif from == self.to && to == self.from
-      -delta
+      -vector
     else
+      binding.pry
       raise "wtf"
     end
+  end
+
+  def from_reachable_relative_instructions = reachable_relative_instructions(from)
+  def to_reachable_relative_instructions = reachable_relative_instructions(to)
+
+  private
+
+  def reachable_relative_instructions(label)
+    location_space.instructions_for_label(label).select do |instruction|
+      instruction != self && instruction.is_a?(RelativeInstruction)
+    end.to_set
   end
 end
 
@@ -258,7 +341,7 @@ class BetweenInstruction < Instruction
           raise "yay!"
           delta = r.delta_for(b, c)
 
-          RelativeInstruction.create(location_space, a, delta, b)
+          RelativeInstruction.create(location_space, from, delta, b)
         end
       elsif b_coords
         a_instructions = location_space.instructions_for_label(a)
@@ -271,9 +354,9 @@ class BetweenInstruction < Instruction
 
         if r
           raise "yay!"
-          delta = r.delta_for(a, c)
+          delta = r.delta_for(from, c)
 
-          RelativeInstruction.create(location_space, a, delta / 2, b)
+          RelativeInstruction.create(location_space, from, delta / 2, b)
         end
       elsif c_coords
         b_instructions = location_space.instructions_for_label(b)
@@ -286,7 +369,7 @@ class BetweenInstruction < Instruction
 
         if r
           raise "yay!"
-          delta = r.delta_for(a, b)
+          delta = r.delta_for(from, b)
 
           RelativeInstruction.create(location_space, b, delta, c)
         end

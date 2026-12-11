@@ -138,6 +138,8 @@ class Instruction
       location_space.instruction_created(instruction)
 
       instruction.attempt_to_resolve
+
+      instruction
     end
   end
 
@@ -148,6 +150,12 @@ class Instruction
 end
 
 class RelativeInstruction < Instruction
+  class << self
+    def create(...)
+      super
+    end
+  end
+
   attr_accessor :from, :vector, :to
 
   def initialize(location_space, from, vector, to)

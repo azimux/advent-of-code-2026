@@ -101,7 +101,7 @@ class LocationSpace
 
       new_location_space = LocationSpace.parse(new_instructions.join("\n"))
 
-      if original_instructions.split.sort == new_location_space.original_instructions.split.sort
+      if original_instructions.split("\n").sort == new_instructions.sort
         self.final_instructions = new_location_space.original_instructions
       else
         answer = new_location_space[label]
@@ -301,7 +301,10 @@ class RelativeInstruction < Instruction
 
   def to_s(alias_map = nil)
     if alias_map
-      RelativeInstruction.new(nil, alias_map[to] || to, vector, alias_map[from] || from).to_s
+      RelativeInstruction.new(nil,
+                              alias_map[from] || from,
+                              vector,
+                              alias_map[to] || to).to_s
     else
       "#{to} is #{vector} from #{from}"
     end

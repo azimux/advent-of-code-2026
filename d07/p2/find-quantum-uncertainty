@@ -2,8 +2,7 @@
 
 # 17157,12504 is wrong!
 
-require "pry"
-require "pry-byebug"
+require "debug"
 
 class Array
   def pairs
@@ -43,7 +42,8 @@ class Vector
     Vector[x / other, y / other]
   end
 
-  def to_s = "(#{x},#{y})"
+  def to_s = "#{x},#{y}"
+  def inspect = to_s
   def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y
 end
 
@@ -84,11 +84,12 @@ class LocationSpace
     end
   end
 
-  attr_accessor :label_to_location, :label_to_instructions
+  attr_accessor :label_to_location, :label_to_instructions, :aliases
 
   def initialize
     self.label_to_location = {}
     self.label_to_instructions = {}
+    self.aliases = []
   end
 
   def instruction_created(instruction)
@@ -120,13 +121,70 @@ class LocationSpace
   def coordinates_of(label) = label_to_location[label]
 
   def [](label)
-    coordinates_of(label)
+    answer = coordinates_of(label)
+
+    unless answer
+      alias_map = label_to_aliases.transform_values(&:max)
+
+      new_instructions = []
+
+      label_to_location.each_pair do |label, location|
+        label = alias_map[label] || label
+        new_instructions << "#{label} is at #{location}"
+      end
+
+      label_to_instructions.each_value do |instructions|
+        instructions.each do |instruction|
+          new_instructions << instruction.to_s(alias_map)
+        end
+      end
+
+      new_instructions.uniq!
+
+      puts "retrying with #{new_instructions.size} instructions"
+
+      new_location_space = LocationSpace.parse(new_instructions.join("\n"))
+
+      answer = new_location_space[label]
+    end
+
+    answer
   end
 
   def instructions_for_label(label) = label_to_instructions[label] || []
 
   def alias_found(from, to)
-    puts "alias found!!! #{from} to #{to}"
+    aliases << [from, to]
+
+    from_coords = coordinates_of(from)
+    to_coords = coordinates_of(to)
+
+    return if from_coords && to_coords
+    return if from_coords.nil? && to_coords.nil?
+
+    if from_coords
+      resolve_label(to, from_coords)
+    else
+      resolve_label(from, to_coords)
+    end
+  end
+
+  def label_to_aliases
+    aliases.uniq!
+
+    label_to_aliases = {}
+
+    aliases.each do |(from, to)|
+      from_set = label_to_aliases[from] ||= Set.new
+      to_set = label_to_aliases[to] ||= Set.new
+
+      new_set = from_set + to_set
+
+      label_to_aliases[from] = new_set
+      label_to_aliases[to] = new_set
+    end
+
+    label_to_aliases
   end
 
   def to_s
@@ -152,6 +210,7 @@ class Instruction
   def initialize(location_space) = self.location_space = location_space
   def coordinates_of(label) = location_space.coordinates_of(label)
   def resolved? = labels.all? { coordinates_of(it) }
+  def inspect(...) = to_s(...)
 end
 
 class RelativeInstruction < Instruction
@@ -165,8 +224,8 @@ class RelativeInstruction < Instruction
     end
 
     def exists?(location_space, from, _vector, to)
-      candidates = location_space.label_to_instructions[from]&.select do
-        it.is_a?(RelativeInstruction)
+      candidates = location_space.label_to_instructions[from]&.select do |candidate|
+        candidate.is_a?(RelativeInstruction)
       end
 
       candidates&.any? { it.labels.to_set == Set[from, to] }
@@ -272,13 +331,16 @@ class RelativeInstruction < Instruction
     elsif from == self.to && to == self.from
       -vector
     else
-      binding.pry
       raise "wtf"
     end
   end
 
   def from_reachable_relative_instructions = reachable_relative_instructions(from)
   def to_reachable_relative_instructions = reachable_relative_instructions(to)
+
+  def to_s(alias_map = {})
+    "#{alias_map[to] || to} is #{vector} from #{alias_map[from] || from}"
+  end
 
   private
 
@@ -390,8 +452,8 @@ class BetweenInstruction < Instruction
     if my_resolved_labels.size == 1
       my_resolved_label = my_resolved_labels.first
 
-      candidates = location_space.label_to_instructions[my_resolved_label].select do
-        it.is_a?(BetweenInstruction)
+      candidates = location_space.label_to_instructions[my_resolved_label].select do |instruction|
+        instruction.is_a?(BetweenInstruction)
       end
 
       candidates.each do |candidate|
@@ -434,6 +496,7 @@ class BetweenInstruction < Instruction
       if location_space.label_to_instructions[lookup_label].nil?
         binding.pry
       end
+
       location_space.label_to_instructions[lookup_label].each do |candidate|
         next unless candidate.is_a?(BetweenInstruction)
 
@@ -455,13 +518,23 @@ class BetweenInstruction < Instruction
       end
     end
   end
+
+  def to_s(alias_map = {})
+    a, c = outer.to_a
+    a = alias_map[a] || a
+    c = alias_map[c] || c
+
+    "#{alias_map[center] || center} is between #{a} and #{c}"
+  end
 end
 
-# input_filename = "input.txt"
-input_filename = "test_input2.txt"
+input_filename = "input.txt"
+# input_filename = "test_input2.txt"
 # input_filename = "test_input3.txt"
 input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-puts location_space[:X]
+puts location_space[:SHOVEL]
+
+debugger

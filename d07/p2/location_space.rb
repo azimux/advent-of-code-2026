@@ -105,7 +105,9 @@ class LocationSpace
         self.final_instructions = new_location_space.original_instructions
       else
         answer = new_location_space[label]
+        self.final_instructions = new_location_space.final_instructions
       end
+
     end
 
     answer
@@ -284,6 +286,8 @@ class RelativeInstruction < Instruction
         location_space.resolve_label(from, to_coords - vector)
       end
     end
+
+    check_for_aliases unless resolved?
   end
 
   def delta_for(from, to)
@@ -316,6 +320,24 @@ class RelativeInstruction < Instruction
     location_space.instructions_for_label(label).select do |instruction|
       instruction != self && instruction.is_a?(RelativeInstruction)
     end.to_set
+  end
+
+  def check_for_aliases
+    from_instructions = reachable_relative_instructions(from)
+
+    from_instructions.each do |from_instruction|
+      if from_instruction.vector == vector
+        location_space.alias_found(to, from_instruction.to)
+      end
+    end
+
+    to_instructions = reachable_relative_instructions(to)
+
+    to_instructions.each do |to_instruction|
+      if to_instruction.vector == vector
+        location_space.alias_found(from, to_instruction.from)
+      end
+    end
   end
 end
 

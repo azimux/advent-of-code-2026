@@ -175,13 +175,14 @@ class LocationSpace
     label_to_aliases = {}
 
     aliases.each do |(from, to)|
-      from_set = label_to_aliases[from] ||= Set.new
-      to_set = label_to_aliases[to] ||= Set.new
+      from_set = label_to_aliases[from] ||= Set[from]
+      to_set = label_to_aliases[to] ||= Set[to]
 
       new_set = from_set + to_set
 
-      label_to_aliases[from] = new_set
-      label_to_aliases[to] = new_set
+      new_set.each do |label|
+        label_to_aliases[label] = new_set
+      end
     end
 
     label_to_aliases
@@ -447,56 +448,8 @@ class BetweenInstruction < Instruction
 
   def check_for_aliases
     my_labels = labels.to_set
-    my_resolved_labels, my_unresolved_labels = my_labels.partition { coordinates_of(it) }.map(&:to_set)
-
-    if my_resolved_labels.size == 1
-      my_resolved_label = my_resolved_labels.first
-
-      candidates = location_space.label_to_instructions[my_resolved_label].select do |instruction|
-        instruction.is_a?(BetweenInstruction)
-      end
-
-      candidates.each do |candidate|
-        candidate_labels = candidate.labels.to_set
-
-        candidate_resolved, candidate_unresolved = candidate_labels.partition { coordinates_of(it) }
-        candidate_resolved = candidate_resolved.first
-
-        if candidate_unresolved == my_unresolved_labels
-          if candidate_resolved == my_resolved_label
-            raise "wtf"
-          end
-
-          if center == my_resolved_label && candidate_resolved == candidate.center
-            raise "alias found yay!"
-          end
-
-          # A B C
-          #   B C Z
-          #
-          # A   B    C
-          # A Y B
-
-          # A B C
-          # X B C
-          # A B C
-          #   B C X
-
-          # A B C
-          # A X C
-        end
-      end
-    end
-  end
-
-  def check_for_aliases
-    my_labels = labels.to_set
 
     my_labels.to_a[1..].each do |lookup_label|
-      if location_space.label_to_instructions[lookup_label].nil?
-        binding.pry
-      end
-
       location_space.label_to_instructions[lookup_label].each do |candidate|
         next unless candidate.is_a?(BetweenInstruction)
 
@@ -536,5 +489,3 @@ input_data = File.read(input_filename).strip
 location_space = LocationSpace.parse(input_data)
 
 puts location_space[:SHOVEL]
-
-debugger

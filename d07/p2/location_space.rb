@@ -97,7 +97,11 @@ class LocationSpace
 
       new_location_space = LocationSpace.parse(new_instructions.join("\n"))
 
-      answer = new_location_space[label]
+      if original_instructions.split.sort == new_location_space.original_instructions.split.sort
+        nil
+      else
+        answer = new_location_space[label]
+      end
     end
 
     answer

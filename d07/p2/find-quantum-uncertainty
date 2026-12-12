@@ -2,8 +2,6 @@
 
 # 17157,12504 is wrong!
 
-require_relative "array"
-require_relative "vector"
 require_relative "location_space"
 
 input_filename = "input.txt"
@@ -13,4 +11,5 @@ input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-puts location_space[:SHOVEL]
+# puts location_space[:SHOVEL]
+puts location_space[:X]

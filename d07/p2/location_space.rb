@@ -1,10 +1,9 @@
-require_relative "array"
 require_relative "vector"
 
 class LocationSpace
   class << self
     def parse(instructions_text)
-      location_space = new
+      location_space = new(instructions_text)
 
       instructions_text.split("\n").each do |instruction_text|
         int_regex = /([-+]?\d+)/
@@ -36,9 +35,10 @@ class LocationSpace
     end
   end
 
-  attr_accessor :label_to_location, :label_to_instructions, :aliases
+  attr_accessor :label_to_location, :label_to_instructions, :aliases, :original_instructions
 
-  def initialize
+  def initialize(original_instructions)
+    self.original_instructions = original_instructions
     self.label_to_location = {}
     self.label_to_instructions = {}
     self.aliases = []

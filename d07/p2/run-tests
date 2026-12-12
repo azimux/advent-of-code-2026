@@ -1,31 +1,14 @@
 #!/usr/bin/env ruby
 
-require_relative "location_space"
+require "simplecov"
 
-class LocationSpace
-  def assert(*args)
-    args.each_slice(3) do |label, x, y|
-      expected_location = Vector[x, y]
-      actual_location = self[label]
-
-      if actual_location == expected_location
-        print "."
-      else
-        warn "For these instructions: "
-        warn
-        warn original_instructions
-        warn
-        warn "Expected #{label} to be at #{expected_location} but was at #{actual_location.inspect}"
-
-        exit 1
-      end
-    end
-
-    self
-  end
+SimpleCov.start do
+  skip "spec/support"
+  skip "boot/"
 end
 
-puts
+require_relative "location_space"
+require_relative "location_space_test_helpers"
 
 LocationSpace.parse(
   <<~HERE
@@ -40,6 +23,16 @@ LocationSpace.parse(
   :B, 5, 5,
   :C, 11, 11,
   :A, -1, -1
+)
+
+LocationSpace.parse(
+  <<~HERE
+    A is at 1,3
+    B is +1,-6 from A
+  HERE
+).assert(
+  :A, 1, 3,
+  :B, 2, 3
 )
 
 puts

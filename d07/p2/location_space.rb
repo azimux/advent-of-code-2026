@@ -15,9 +15,9 @@ class LocationSpace
           label = $1.to_sym
           location_space.resolve_label(label, Coordinates[$2.to_i, $3.to_i])
         when /\A#{label_regex} is #{vector_regex} from #{label_regex}\z/
-          from = $1.to_sym
+          to = $1.to_sym
           vector = Vector[$2.to_i, $3.to_i]
-          to = $4.to_sym
+          from = $4.to_sym
 
           RelativeInstruction.create(location_space, from, vector, to)
         when /\A#{label_regex} is between #{label_regex} and #{label_regex}\z/

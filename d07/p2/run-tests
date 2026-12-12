@@ -7,6 +7,7 @@ SimpleCov.start do
   skip "boot/"
 end
 
+require "debug"
 require_relative "location_space"
 require_relative "location_space_test_helpers"
 
@@ -32,7 +33,7 @@ LocationSpace.parse(
   HERE
 ).assert(
   :A, 1, 3,
-  :B, 2, 3
+  :B, 2, -3
 )
 
 puts

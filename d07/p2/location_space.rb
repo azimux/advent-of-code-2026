@@ -1,7 +1,3 @@
-#!/usr/bin/env ruby
-
-# 17157,12504 is wrong!
-
 require_relative "array"
 require_relative "vector"
 
@@ -436,12 +432,3 @@ class BetweenInstruction < Instruction
     "#{alias_map[center] || center} is between #{a} and #{c}"
   end
 end
-
-input_filename = "input.txt"
-# input_filename = "test_input2.txt"
-# input_filename = "test_input3.txt"
-input_data = File.read(input_filename).strip
-
-location_space = LocationSpace.parse(input_data)
-
-puts location_space[:SHOVEL]

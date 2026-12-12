@@ -70,8 +70,8 @@ class LocationSpace
 
           RelativeInstruction.create(location_space, from, vector, to)
         when /\A#{label_regex} is between #{label_regex} and #{label_regex}\z/
-          outer1 = $1.to_sym
-          center = $2.to_sym
+          center = $1.to_sym
+          outer1 = $2.to_sym
           outer2 = $3.to_sym
 
           BetweenInstruction.create(location_space, center, [outer1, outer2])

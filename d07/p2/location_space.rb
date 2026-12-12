@@ -35,7 +35,11 @@ class LocationSpace
     end
   end
 
-  attr_accessor :label_to_location, :label_to_instructions, :aliases, :original_instructions
+  attr_accessor :label_to_location,
+                :label_to_instructions,
+                :aliases,
+                :original_instructions,
+                :final_instructions
 
   def initialize(original_instructions)
     self.original_instructions = original_instructions
@@ -98,7 +102,7 @@ class LocationSpace
       new_location_space = LocationSpace.parse(new_instructions.join("\n"))
 
       if original_instructions.split.sort == new_location_space.original_instructions.split.sort
-        nil
+        self.final_instructions = new_location_space.original_instructions
       else
         answer = new_location_space[label]
       end
@@ -295,8 +299,12 @@ class RelativeInstruction < Instruction
   def from_reachable_relative_instructions = reachable_relative_instructions(from)
   def to_reachable_relative_instructions = reachable_relative_instructions(to)
 
-  def to_s(alias_map = {})
-    "#{alias_map[to] || to} is #{vector} from #{alias_map[from] || from}"
+  def to_s(alias_map = nil)
+    if alias_map
+      RelativeInstruction.new(nil, alias_map[to] || to, vector, alias_map[from] || from).to_s
+    else
+      "#{to} is #{vector} from #{from}"
+    end
   end
 
   private
@@ -318,12 +326,12 @@ class BetweenInstruction < Instruction
     self.outer = outer.to_set
   end
 
-  def labels = [*outer, center]
+  def labels = [*outer.sort, center]
 
   def unresolved_count = labels.map { coordinates_of(it) }.count(&:nil?)
 
   def attempt_to_resolve
-    a, c = outer.to_a
+    a, c = outer.sort
     b = center
 
     a_coords = coordinates_of(a)
@@ -428,11 +436,16 @@ class BetweenInstruction < Instruction
     end
   end
 
-  def to_s(alias_map = {})
-    a, c = outer.to_a
-    a = alias_map[a] || a
-    c = alias_map[c] || c
+  def to_s(alias_map = nil)
+    a, c = outer.sort
 
-    "#{alias_map[center] || center} is between #{a} and #{c}"
+    if alias_map
+      a = alias_map[a] || a
+      c = alias_map[c] || c
+
+      BetweenInstruction.new(nil, alias_map[center] || center, [a, c]).to_s
+    else
+      "#{center} is between #{a} and #{c}"
+    end
   end
 end

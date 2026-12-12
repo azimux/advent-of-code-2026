@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+
+require_relative "location_space"
+
+def assert(instructions, label, x, y)
+  location_space = LocationSpace.parse(instructions)
+
+  expected_location = Vector[x, y]
+  actual_location = location_space[label]
+
+  if actual_location == expected_location
+    print "."
+  else
+    warn "For these instructions: "
+    warn
+    warn instructions
+    warn
+    warn "Expected #{label} to be at #{expected_location} but was at #{actual_location.inspect}"
+
+    exit 1
+  end
+end
+
+puts
+
+instructions = <<~HERE
+  B is between A and C
+  B is at 5,5
+  C is at 11,11
+  A is between J and K
+  X is between J and K
+HERE
+
+assert(instructions, :X, -1, -1)
+
+puts
+puts
+puts "great success!!"
+puts

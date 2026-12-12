@@ -107,7 +107,6 @@ class LocationSpace
         answer = new_location_space[label]
         self.final_instructions = new_location_space.final_instructions
       end
-
     end
 
     answer

@@ -36,6 +36,12 @@ LocationSpace.parse(
   :B, 2, -3
 )
 
+LocationSpace.parse(
+  File.read("test_input.txt")
+).assert(
+  :SHOVEL, 10364, 15127
+)
+
 puts
 puts
 puts "great success!!"

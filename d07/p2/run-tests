@@ -37,7 +37,14 @@ LocationSpace.parse(
 )
 
 LocationSpace.parse(
-  File.read("test_input.txt")
+  <<~HERE
+    A is 1,1 from B
+    B is 1,1 from C
+  HERE
+)[:B]
+
+LocationSpace.parse(
+  File.read("input.txt")
 ).assert(
   :SHOVEL, 10364, 15127
 )

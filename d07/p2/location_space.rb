@@ -103,6 +103,7 @@ class LocationSpace
 
       if original_instructions.split("\n").sort == new_instructions.sort
         self.final_instructions = new_location_space.original_instructions
+        aliases_in_hidden_between_commands?
       else
         answer = new_location_space[label]
         self.final_instructions = new_location_space.final_instructions
@@ -151,6 +152,62 @@ class LocationSpace
 
   def to_s
     "resolved labels: #{label_to_location.size} instructions: #{label_to_instructions.size}"
+  end
+
+  def aliases_in_hidden_between_commands?
+    label_to_instructions.values.flatten.select do |instruction|
+      if instruction.is_a?(RelativeInstruction)
+        from = instruction.from_reachable_relative_instructions
+        to = instruction.to_reachable_relative_instructions
+
+        [*to, *from].each do |other_instruction|
+          connection_point = (instruction.labels & other_instruction.labels).first
+
+          # one delta is twice the other
+          # A B
+          # A   Y
+
+          between_labels = [*other_instruction.labels, *instruction.labels].uniq.sort
+
+          message = "hidden between instruction! #{between_labels.inspect}"
+
+          if instruction.vector == other_instruction.vector * 2 ||
+             instruction.vector * 2 == other_instruction.vector
+            if connection_point == instruction.from && connection_point == other_instruction.from
+              # if between_instruction_by_labels(between_labels)
+              puts "1 #{message}"
+              # end
+            end
+            if connection_point == instruction.to && connection_point == other_instruction.to
+              puts "2 #{message}"
+            end
+          end
+
+          # have same deltas
+          #   A B
+          # X A
+          if other_instruction.vector == instruction.vector
+            if instruction.to == other_instruction.from ||
+               instruction.from == other_instruction.to
+
+              puts "3 #{message}"
+            end
+          end
+        end
+      end
+    end
+  end
+
+  def between_instruction_by_labels(labels)
+    label_to_instructions.values.flatten.select do |instruction|
+      if instruction.is_a?(BetweenInstruction)
+        if instruction.labels.sort == labels
+          return instruction
+        end
+      end
+    end
+
+    nil
   end
 end
 
@@ -313,8 +370,6 @@ class RelativeInstruction < Instruction
     end
   end
 
-  private
-
   def reachable_relative_instructions(label)
     location_space.instructions_for_label(label).select do |instruction|
       instruction != self && instruction.is_a?(RelativeInstruction)
@@ -325,16 +380,20 @@ class RelativeInstruction < Instruction
     from_instructions = reachable_relative_instructions(from)
 
     from_instructions.each do |from_instruction|
-      if from_instruction.vector == vector
-        location_space.alias_found(to, from_instruction.to)
+      if from_instruction.from == from
+        if from_instruction.vector == vector
+          location_space.alias_found(to, from_instruction.to)
+        end
       end
     end
 
     to_instructions = reachable_relative_instructions(to)
 
     to_instructions.each do |to_instruction|
-      if to_instruction.vector == vector
-        location_space.alias_found(from, to_instruction.from)
+      if to_instruction.to == to
+        if to_instruction.vector == vector
+          location_space.alias_found(from, to_instruction.from)
+        end
       end
     end
   end

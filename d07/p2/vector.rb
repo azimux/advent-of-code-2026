@@ -26,6 +26,10 @@ class Vector
     Vector[x / other, y / other]
   end
 
+  def *(other)
+    Vector[x * other, y * other]
+  end
+
   def to_s = "#{x},#{y}"
   def inspect = to_s
   def ==(other) = other.is_a?(Vector) && x == other.x && y == other.y

@@ -175,7 +175,9 @@ class LocationSpace
           # A B
           # A   Y
           possible_existing_instructions = label_to_instructions[connection_point]
-          possible_existing_instructions.select! { it.is_a?(BetweenInstruction) }
+          possible_existing_instructions = possible_existing_instructions.select do |instruction|
+            instruction.is_a?(BetweenInstruction)
+          end
 
           new_instruction_labels = [*other_instruction.labels, *instruction.labels].to_set
 
@@ -272,7 +274,6 @@ class LocationSpace
 
     new_location_space = LocationSpace.parse(new_instructions.join("\n"))
 
-    # binding.irb
     if original_instructions.split("\n").sort == new_instructions.sort
       self.final_instructions = new_location_space.original_instructions
     else
@@ -307,7 +308,7 @@ end
 
 class RelativeInstruction < Instruction
   class << self
-    def create(*args)
+    def create(*args, skip_stitch_up: false)
       if exists?(*args)
         return
         # raise "already exists!! #{args.inspect}"
@@ -322,7 +323,8 @@ class RelativeInstruction < Instruction
 
         nil
       else
-        super.tap { stitch_up(it) unless it.resolved? }
+        stitch_up(*args) unless skip_stitch_up
+        super(*args)
       end
     end
 
@@ -357,43 +359,29 @@ class RelativeInstruction < Instruction
     # result: A->Y +5,+2
     #
     # TODO: Does this need to consider resolved instructions anymore??
-    def stitch_up(new_instruction)
-      location_space = new_instruction.location_space
+    def stitch_up(location_space, from, vector, to)
+      from_instructions = location_space.label_to_instructions[from]
+      from_instructions = from_instructions&.select { it.is_a?(RelativeInstruction) }
 
-      from_reachable = new_instruction.from_reachable_relative_instructions.to_set
-      # from_points = from_reachable.flat_map(&:labels).to_set
-      # from = new_instruction.from
-      from_reachable << new_instruction
+      from_instructions&.each do |from_instruction|
+        from_instruction.labels.partition { it == from } => [connection_point], [new_from]
 
-      to_reachable = new_instruction.to_reachable_relative_instructions.to_set
-      to_reachable << new_instruction
-      # to_points = to_reachable.flat_map(&:labels).to_set
-      # to = new_instruction.to
+        delta1 = vector
+        delta2 = from_instruction.delta_for(new_from, connection_point)
 
-      from_reachable.each do |from_instruction|
-        next if from_instruction == new_instruction
-
-        stop = new_instruction.to
-        shared_point = new_instruction.from
-        from_instruction.labels - [shared_point] => [start]
-
-        delta1 = from_instruction.delta_for(start, shared_point)
-        delta2 = new_instruction.delta_for(shared_point, stop)
-
-        RelativeInstruction.create(location_space, start, delta1 + delta2, stop)
+        RelativeInstruction.create(location_space, new_from, delta1 + delta2, to, skip_stitch_up: true)
       end
 
-      to_reachable.each do |to_instruction|
-        next if to_instruction == new_instruction
+      to_instructions = location_space.label_to_instructions[to]
+      to_instructions = to_instructions&.select { it.is_a?(RelativeInstruction) }
 
-        stop = new_instruction.from
-        shared_point = new_instruction.to
-        to_instruction.labels - [shared_point] => [start]
+      to_instructions&.each do |to_instruction|
+        to_instruction.labels.partition { it == to } => [connection_point], [new_to]
 
-        delta1 = to_instruction.delta_for(start, shared_point)
-        delta2 = new_instruction.delta_for(shared_point, stop)
+        delta1 = vector
+        delta2 = to_instruction.delta_for(connection_point, new_to)
 
-        RelativeInstruction.create(location_space, start, delta1 + delta2, stop)
+        RelativeInstruction.create(location_space, from, delta1 + delta2, new_to, skip_stitch_up: true)
       end
     end
   end

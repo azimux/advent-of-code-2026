@@ -1,5 +1,6 @@
 def run_all_tests
   private_methods.grep(/\Atest_/).each do |method|
+    # puts "running: #{method}"
     send(method)
   end
 end

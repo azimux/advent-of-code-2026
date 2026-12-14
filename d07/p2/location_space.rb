@@ -4,6 +4,8 @@ require_relative "array"
 class LocationSpace
   class << self
     def parse(instructions_text)
+      instructions_text = instructions_text.split("\n").sort.join("\n")
+
       location_space = new(instructions_text)
 
       instructions_text.split("\n").each do |instruction_text|
@@ -35,6 +37,14 @@ class LocationSpace
 
       location_space
     end
+
+    def generate_label
+      @last_label_id ||= 0
+
+      @last_label_id += 1
+
+      :"GENERATED_LABEL_#{@last_label_id}"
+    end
   end
 
   attr_accessor :label_to_location,
@@ -51,10 +61,21 @@ class LocationSpace
   end
 
   def instruction_created(instruction)
+    $i ||= 0
+    $i += 1
+
+    debugger if $i > 1_000
+
+    to_recheck = []
+
     instruction.labels.each do |label|
       instructions = label_to_instructions[label] ||= []
       instructions << instruction
+
+      to_recheck += instructions.to_a
     end
+
+    to_recheck.each(&:attempt_to_resolve)
   end
 
   def instruction_resolved(instruction)
@@ -288,6 +309,8 @@ end
 class Instruction
   class << self
     def create(location_space, ...)
+      return if exists?(location_space, ...)
+
       instruction = new(location_space, ...)
 
       location_space.instruction_created(instruction)
@@ -309,14 +332,12 @@ end
 class RelativeInstruction < Instruction
   class << self
     def create(*args, skip_stitch_up: false)
-      if exists?(*args)
-        return
-        # raise "already exists!! #{args.inspect}"
-      end
+      return if exists?(*args)
 
       location_space, from, vector, to = args
 
-      if vector == Vector[0, 0]
+      if vector.zero?
+        debugger if from == to
         raise "wtf" if from == to
 
         location_space.alias_found(from, to)
@@ -324,7 +345,7 @@ class RelativeInstruction < Instruction
         nil
       else
         stitch_up(*args) unless skip_stitch_up
-        super(*args)
+        super(*args) unless exists?(*args)
       end
     end
 
@@ -369,7 +390,10 @@ class RelativeInstruction < Instruction
         delta1 = vector
         delta2 = from_instruction.delta_for(new_from, connection_point)
 
-        RelativeInstruction.create(location_space, new_from, delta1 + delta2, to, skip_stitch_up: true)
+        new_delta = delta1 + delta2
+        next if new_delta.zero?
+
+        RelativeInstruction.create(location_space, new_from, new_delta, to, skip_stitch_up: true)
       end
 
       to_instructions = location_space.label_to_instructions[to]
@@ -381,7 +405,10 @@ class RelativeInstruction < Instruction
         delta1 = vector
         delta2 = to_instruction.delta_for(connection_point, new_to)
 
-        RelativeInstruction.create(location_space, from, delta1 + delta2, new_to, skip_stitch_up: true)
+        new_delta = delta1 + delta2
+        next if new_delta.zero?
+
+        RelativeInstruction.create(location_space, from, new_delta, new_to, skip_stitch_up: true)
       end
     end
   end
@@ -431,6 +458,7 @@ class RelativeInstruction < Instruction
     elsif from == self.to && to == self.from
       -vector
     else
+      debugger
       raise "wtf"
     end
   end
@@ -479,6 +507,16 @@ class RelativeInstruction < Instruction
 end
 
 class BetweenInstruction < Instruction
+  class << self
+    def exists?(location_space, center, outer)
+      candidates = location_space.label_to_instructions[center]&.select do |candidate|
+        candidate.is_a?(BetweenInstruction)
+      end
+
+      candidates&.any? { it.center == center && it.outer == outer.to_set }
+    end
+  end
+
   attr_accessor :center, :outer
 
   def initialize(location_space, center, outer)
@@ -579,7 +617,53 @@ class BetweenInstruction < Instruction
       end
     end
 
+    create_translated_between_instructions unless resolved?
+
     check_for_aliases unless resolved?
+  end
+
+  def create_translated_between_instructions
+    a, c = outer.to_a
+
+    location_space.label_to_instructions[a].each do |a_instruction|
+      next unless a_instruction.is_a?(RelativeInstruction)
+
+      other_a = (a_instruction.labels.to_set - Set[a]).first
+      vector_a = a_instruction.delta_for(a, other_a)
+
+      next if vector_a.zero?
+
+      location_space.label_to_instructions[c].each do |c_instruction|
+        next unless c_instruction.is_a?(RelativeInstruction)
+
+        other_c = (c_instruction.labels.to_set - Set[c]).first
+        vector_c = c_instruction.delta_for(c, other_c)
+
+        next if vector_c.zero?
+
+        if vector_a == vector_c
+          new_outer = Set[other_a, other_c]
+
+          possible_matches = location_space.label_to_instructions[other_a]
+          possible_matches = possible_matches.select { it.is_a?(BetweenInstruction) }
+
+          new_center = nil
+
+          possible_matches.each do |possible_match|
+            if possible_match.outer == new_outer
+              new_center = possible_match.center
+            end
+          end
+
+          unless new_center
+            new_center = LocationSpace.generate_label
+            BetweenInstruction.create(location_space, new_center, new_outer)
+          end
+
+          RelativeInstruction.create(location_space, center, vector_a, new_center)
+        end
+      end
+    end
   end
 
   def check_for_aliases

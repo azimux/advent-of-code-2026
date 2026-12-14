@@ -73,12 +73,30 @@ class LocationSpace
   def resolve_label(label, coords)
     (label_to_aliases[label] || [label]).each do |label|
       label_to_location[label] = coords
+
+      instructions_to_resolve = label_to_instructions[label]
+      instructions_to_resolve&.each(&:attempt_to_resolve)
     end
 
-    # binding.irb
+    location_to_label = label_to_location.keys.group_by { |k| label_to_location[k] }
 
-    instructions_to_resolve = label_to_instructions[label]
-    instructions_to_resolve&.each(&:attempt_to_resolve)
+    location_to_label.each_pair do |location, labels|
+      next unless labels.size > 1
+
+      labels = labels.to_set
+
+      aliases = label_to_aliases[label]
+
+      labels.each do |other_label|
+        next if other_label == label
+
+        if coordinates_of(other_label) == coords
+          unless aliases&.include?(other_label)
+            alias_found(label, other_label)
+          end
+        end
+      end
+    end
   end
 
   def coordinates_of(label) = label_to_location[label]
@@ -111,7 +129,7 @@ class LocationSpace
       # binding.irb
       if original_instructions.split("\n").sort == new_instructions.sort
         self.final_instructions = new_location_space.original_instructions
-        # aliases_in_hidden_between_commands?
+        aliases_in_hidden_between_commands?
       else
         answer = new_location_space[alias_map[label] || label]
         self.final_instructions = new_location_space.final_instructions
@@ -124,7 +142,10 @@ class LocationSpace
   def instructions_for_label(label) = label_to_instructions[label] || []
 
   def alias_found(from, to)
-    aliases << [from, to]
+    alias_pair = Set[from, to]
+    return if aliases.include?(alias_pair)
+
+    aliases << alias_pair
 
     from_coords = coordinates_of(from)
     to_coords = coordinates_of(to)
@@ -144,7 +165,7 @@ class LocationSpace
 
     label_to_aliases = {}
 
-    aliases.each do |(from, to)|
+    aliases.map(&:to_a).each do |(from, to)|
       from_set = label_to_aliases[from] ||= Set[from]
       to_set = label_to_aliases[to] ||= Set[to]
 
@@ -317,6 +338,7 @@ class RelativeInstruction < Instruction
 
         RelativeInstruction.create(location_space, start, delta1 + delta2, stop)
       end
+
       to_reachable.each do |to_instruction|
         next if to_instruction == new_instruction
 

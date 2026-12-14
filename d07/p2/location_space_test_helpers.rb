@@ -5,27 +5,51 @@ class LocationSpace
       actual_location = self[label]
 
       if actual_location == expected_location
-        print "\e[0;32m"
-        print "."
-        print "\e[0m"
+        green { print "." }
       else
-        print "\e[0;35m"
-        STDERR.puts
-        STDERR.puts
-        STDERR.puts
-        warn "For these instructions: "
-        STDERR.puts
-        warn original_instructions
-        STDERR.puts
-        warn "Expected #{label} to be at #{expected_location} but was at #{actual_location.inspect}"
-        STDERR.puts
-        print "\e[0m"
+        red do
+          warn "Expected #{label} to be at #{expected_location} but was at #{actual_location.inspect}"
+        end
 
         exit 1
       end
     end
 
     self
+  end
+
+  def assert_alias(from, to)
+    if label_to_aliases[from]&.include?(to)
+      green { print "." }
+    else
+      red do
+        warn "Expected #{from} to be an alias of #{to}"
+      end
+
+      exit 1
+    end
+
+    self
+  end
+
+  def green
+    print "\e[0;32m"
+    yield
+    print "\e[0m"
+  end
+
+  def red
+    print "\e[0;35m"
+    STDERR.puts
+    STDERR.puts
+    STDERR.puts
+    warn "For these instructions: "
+    STDERR.puts
+    warn original_instructions
+    STDERR.puts
+    yield
+    STDERR.puts
+    print "\e[0m"
   end
 end
 

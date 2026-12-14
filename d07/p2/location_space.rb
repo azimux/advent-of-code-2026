@@ -56,19 +56,26 @@ class LocationSpace
   end
 
   def instruction_resolved(instruction)
+    # Keep instructions somewhere to check for aliases!!
     # I don't think we should remove the between instructions, right?
     instruction.labels.each do |label|
       next unless label_to_instructions.key?(label)
 
       instructions = label_to_instructions[label]
-      instructions.delete(instruction)
+      # instructions.delete(instruction)
 
-      label_to_instructions.delete(label) if instructions.empty?
+      # puts "deleting #{instruction}"
+
+      # label_to_instructions.delete(label) if instructions.empty?
     end
   end
 
   def resolve_label(label, coords)
-    label_to_location[label] = coords
+    (label_to_aliases[label] || [label]).each do |label|
+      label_to_location[label] = coords
+    end
+
+    # binding.irb
 
     instructions_to_resolve = label_to_instructions[label]
     instructions_to_resolve&.each(&:attempt_to_resolve)
@@ -101,11 +108,12 @@ class LocationSpace
 
       new_location_space = LocationSpace.parse(new_instructions.join("\n"))
 
+      # binding.irb
       if original_instructions.split("\n").sort == new_instructions.sort
         self.final_instructions = new_location_space.original_instructions
-        aliases_in_hidden_between_commands?
+        # aliases_in_hidden_between_commands?
       else
-        answer = new_location_space[label]
+        answer = new_location_space[alias_map[label] || label]
         self.final_instructions = new_location_space.final_instructions
       end
     end
@@ -209,6 +217,8 @@ class LocationSpace
 
     nil
   end
+
+  def all_instructions = label_to_instructions.values.flatten.map(&:to_s).uniq.sort
 end
 
 class Instruction
@@ -236,10 +246,21 @@ class RelativeInstruction < Instruction
   class << self
     def create(*args)
       if exists?(*args)
-        raise "already exists!! #{args.inspect}"
+        return
+        # raise "already exists!! #{args.inspect}"
       end
 
-      super.tap { stitch_up(it) unless it.resolved? }
+      location_space, from, vector, to = args
+
+      if vector == Vector[0, 0]
+        raise "wtf" if from == to
+
+        location_space.alias_found(from, to)
+
+        nil
+      else
+        super.tap { stitch_up(it) unless it.resolved? }
+      end
     end
 
     def exists?(location_space, from, _vector, to)
@@ -274,37 +295,39 @@ class RelativeInstruction < Instruction
     def stitch_up(new_instruction)
       location_space = new_instruction.location_space
 
-      from_reachable = new_instruction.from_reachable_relative_instructions
-      return if from_reachable.empty?
+      from_reachable = new_instruction.from_reachable_relative_instructions.to_set
+      # from_points = from_reachable.flat_map(&:labels).to_set
+      # from = new_instruction.from
+      from_reachable << new_instruction
 
-      to_reachable = new_instruction.to_reachable_relative_instructions
-      return if to_reachable.empty?
-
-      return if from_reachable.intersect?(to_reachable)
-
-      from_processed = Set.new
+      to_reachable = new_instruction.to_reachable_relative_instructions.to_set
+      to_reachable << new_instruction
+      # to_points = to_reachable.flat_map(&:labels).to_set
+      # to = new_instruction.to
 
       from_reachable.each do |from_instruction|
-        from_instruction.labels.each do |from_label|
-          next if from_processed.include?(from_label)
+        next if from_instruction == new_instruction
 
-          from_processed << from_label
+        stop = new_instruction.to
+        shared_point = new_instruction.from
+        from_instruction.labels - [shared_point] => [start]
 
-          to_reachable.each do |to_instruction|
-            from = (from_instruction.labels - new_instruction.labels).first
-            connection_point = (from_instruction.labels & new_instruction.labels).first
-            from_delta = from_instruction.delta_for(from, connection_point)
+        delta1 = from_instruction.delta_for(start, shared_point)
+        delta2 = new_instruction.delta_for(shared_point, stop)
 
-            to = (new_instruction.labels - to_instruction.labels).first
-            next if to == connection_point
+        RelativeInstruction.create(location_space, start, delta1 + delta2, stop)
+      end
+      to_reachable.each do |to_instruction|
+        next if to_instruction == new_instruction
 
-            to_delta = to_instruction.delta_for(connection_point, to)
+        stop = new_instruction.from
+        shared_point = new_instruction.to
+        to_instruction.labels - [shared_point] => [start]
 
-            new_delta = from_delta + to_delta
+        delta1 = to_instruction.delta_for(start, shared_point)
+        delta2 = new_instruction.delta_for(shared_point, stop)
 
-            RelativeInstruction.create(location_space, from, new_delta, to)
-          end
-        end
+        RelativeInstruction.create(location_space, start, delta1 + delta2, stop)
       end
     end
   end
@@ -329,6 +352,8 @@ class RelativeInstruction < Instruction
   def labels = [from, to]
 
   def attempt_to_resolve
+    return if resolved?
+
     from_coords = coordinates_of(from)
 
     if from_coords
@@ -414,6 +439,8 @@ class BetweenInstruction < Instruction
   def unresolved_count = labels.map { coordinates_of(it) }.count(&:nil?)
 
   def attempt_to_resolve
+    return if resolved?
+
     a, c = outer.sort
     b = center
 

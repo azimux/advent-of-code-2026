@@ -11,8 +11,7 @@ input_data = File.read(input_filename).strip
 
 location_space = LocationSpace.parse(input_data)
 
-location = location_space[:SHOVEL]
-# location = location_space[:X]
+location = location_space[:X]
 
 if location
   puts location

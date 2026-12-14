@@ -94,9 +94,7 @@ class LocationSpace
   end
 
   def resolve_label(label, coords)
-    if label_to_location.key?(label)
-      raise "wtf already resolved!"
-    end
+    return if label_to_location.key?(label)
 
     (label_to_aliases[label] || [label]).each do |label|
       label_to_location[label] = coords
@@ -151,6 +149,7 @@ class LocationSpace
       # $i += 1
       #
       # debugger if $i > 100
+      break if aliases.any?
 
       puts "needs res: #{needs_resolution.size} old needs res: #{old_needs_resolution.size}"
 

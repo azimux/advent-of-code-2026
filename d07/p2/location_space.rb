@@ -494,14 +494,13 @@ class BetweenInstruction < Instruction
   attr_accessor :center, :outer
 
   def initialize(location_space, center, outer)
-    debugger if Set[:NHGTP, :MSJSS] == outer
     outer = outer.to_set
 
-    binding.irb if center.nil?
-    binding.irb if outer.any?(&:nil?)
+    raise ArgumentError if center.nil?
+    raise ArgumentError if outer.any?(&:nil?)
 
-    debugger unless outer.size == 2
-    debugger if outer.reduce(:==)
+    raise ArgumentError unless outer.size == 2
+    raise ArgumentError if outer.reduce(:==)
 
     super(location_space)
 
@@ -630,11 +629,6 @@ class BetweenInstruction < Instruction
 
       BetweenInstruction.new(nil, alias_map[center] || center, [a, c]).to_s
     else
-      binding.irb if center.nil?
-      binding.irb if outer.any?(&:nil?)
-
-      debugger unless c.is_a?(Symbol)
-
       "#{center} is between #{a} and #{c}"
     end
   end

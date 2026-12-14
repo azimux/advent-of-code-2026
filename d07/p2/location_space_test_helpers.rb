@@ -1,3 +1,9 @@
+def run_all_tests
+  private_methods.grep(/\Atest_/).each do |method|
+    send(method)
+  end
+end
+
 class LocationSpace
   def assert(*args)
     args.each_slice(3) do |label, x, y|
@@ -19,6 +25,8 @@ class LocationSpace
   end
 
   def assert_alias(from, to)
+    self[from]
+
     if label_to_aliases[from]&.include?(to)
       green { print "." }
     else

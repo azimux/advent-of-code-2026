@@ -63,11 +63,6 @@ class LocationSpace
   end
 
   def instruction_created(instruction)
-    # $i ||= 0
-    # $i += 1
-    #
-    # debugger if $i > 5_000
-
     instruction.labels.each do |label|
       instructions = label_to_instructions[label] ||= []
       instructions << instruction
@@ -75,21 +70,6 @@ class LocationSpace
       instructions.each do |i|
         needs_resolution << i unless i.resolved?
       end
-    end
-  end
-
-  def instruction_resolved(instruction)
-    # Keep instructions somewhere to check for aliases!!
-    # I don't think we should remove the between instructions, right?
-    instruction.labels.each do |label|
-      next unless label_to_instructions.key?(label)
-
-      # instructions = label_to_instructions[label]
-      # instructions.delete(instruction)
-
-      # puts "deleting #{instruction}"
-
-      # label_to_instructions.delete(label) if instructions.empty?
     end
   end
 
@@ -145,10 +125,6 @@ class LocationSpace
 
       break if answer
 
-      # $i ||= 0
-      # $i += 1
-      #
-      # debugger if $i > 100
       break if aliases.any?
 
       puts "needs res: #{needs_resolution.size} old needs res: #{old_needs_resolution.size}"
@@ -366,7 +342,6 @@ class RelativeInstruction < Instruction
       location_space, from, vector, to = args
 
       if vector.zero?
-        debugger if from == to
         raise "wtf" if from == to
 
         location_space.alias_found(from, to)
@@ -467,13 +442,11 @@ class RelativeInstruction < Instruction
     from_coords = coordinates_of(from)
 
     if from_coords
-      location_space.instruction_resolved(self)
       location_space.resolve_label(to, from_coords + vector)
     else
       to_coords = coordinates_of(to)
 
       if to_coords
-        location_space.instruction_resolved(self)
         location_space.resolve_label(from, to_coords - vector)
       end
     end
@@ -487,8 +460,7 @@ class RelativeInstruction < Instruction
     elsif from == self.to && to == self.from
       -vector
     else
-      debugger
-      raise "wtf"
+      raise ArgumentError
     end
   end
 
@@ -577,10 +549,7 @@ class BetweenInstruction < Instruction
     b_coords = coordinates_of(b)
     c_coords = coordinates_of(c)
 
-    case unresolved_count
-    when 0
-      location_space.instruction_resolved(self)
-    when 1
+    if unresolved_count == 1
       if b_coords
         if a_coords
           delta = b_coords - a_coords
@@ -596,55 +565,6 @@ class BetweenInstruction < Instruction
 
         RelativeInstruction.create(location_space, a, delta / 2, b)
       end
-    when 2
-      # if we know A and there's a relative instruction between B and C, we can resolve!
-      # if a_coords
-      #   b_instructions = location_space.instructions_for_label(b)
-      #   c_instructions = location_space.instructions_for_label(c)
-      #
-      #   r = (b_instructions & c_instructions).select { it.is_a?(RelativeInstruction) }
-      #   raise "wtf" if r.size > 1
-      #
-      #   r = r.first
-      #
-      #   if r
-      #     raise "yay!"
-      #     delta = r.delta_for(b, c)
-      #
-      #     RelativeInstruction.create(location_space, from, delta, b)
-      #   end
-      # elsif b_coords
-      #   a_instructions = location_space.instructions_for_label(a)
-      #   c_instructions = location_space.instructions_for_label(c)
-      #
-      #   r = (a_instructions & c_instructions).select { it.is_a?(RelativeInstruction) }
-      #   raise "wtf" if r.size > 1
-      #
-      #   r = r.first
-      #
-      #   if r
-      #     raise "yay!"
-      #     delta = r.delta_for(from, c)
-      #
-      #     RelativeInstruction.create(location_space, from, delta / 2, b)
-      #   end
-      # elsif c_coords
-      #   b_instructions = location_space.instructions_for_label(b)
-      #   a_instructions = location_space.instructions_for_label(a)
-      #
-      #   r = (b_instructions & a_instructions).select { it.is_a?(RelativeInstruction) }
-      #   raise "wtf" if r.size > 1
-      #
-      #   r = r.first
-      #
-      #   if r
-      #     debugger
-      #     raise "yay!"
-      #     delta = r.delta_for(from, b)
-      #
-      #     RelativeInstruction.create(location_space, b, delta, c)
-      #   end
-      # end
     end
 
     create_translated_between_instructions unless resolved?
@@ -653,11 +573,6 @@ class BetweenInstruction < Instruction
   end
 
   def create_translated_between_instructions
-    $i ||= 0
-    $i += 1
-
-    debugger if $i > 5_000
-
     a, c = outer.to_a
 
     location_space.label_to_instructions[a].each do |a_instruction|

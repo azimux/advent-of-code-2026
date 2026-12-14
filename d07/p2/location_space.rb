@@ -28,6 +28,7 @@ class LocationSpace
 
           BetweenInstruction.create(location_space, center, [outer1, outer2])
         else
+          binding.irb
           raise "not sure how to parse #{instruction_text}"
         end
       end
@@ -108,6 +109,8 @@ class LocationSpace
     return answer if answer
 
     create_all_missing_relative_instructions
+    create_hidden_between_commands
+
     look_for_answer_in_simplified_location_space(label)
   end
 
@@ -155,43 +158,60 @@ class LocationSpace
     "resolved labels: #{label_to_location.size} instructions: #{label_to_instructions.size}"
   end
 
-  def aliases_in_hidden_between_commands?
+  def create_hidden_between_commands
     label_to_instructions.values.flatten.select do |instruction|
       if instruction.is_a?(RelativeInstruction)
         from = instruction.from_reachable_relative_instructions
         to = instruction.to_reachable_relative_instructions
 
         [*to, *from].each do |other_instruction|
+          next if instruction == other_instruction
+
           connection_point = (instruction.labels & other_instruction.labels).first
+
+          raise "wtf" unless connection_point
 
           # one delta is twice the other
           # A B
           # A   Y
+          possible_existing_instructions = label_to_instructions[connection_point]
+          possible_existing_instructions.select! { it.is_a?(BetweenInstruction) }
 
-          between_labels = [*other_instruction.labels, *instruction.labels].uniq.sort
+          new_instruction_labels = [*other_instruction.labels, *instruction.labels].to_set
 
-          message = "hidden between instruction! #{between_labels.inspect}"
+          if possible_existing_instructions.none? { it.labels.to_set == new_instruction_labels }
+            # have same deltas
+            #   A B
+            # X A
+            if other_instruction.vector == instruction.vector &&
+               other_instruction.from != instruction.from &&
+               other_instruction.to != instruction.to
+              outer = new_instruction_labels - Set[connection_point]
 
-          if instruction.vector == other_instruction.vector * 2 ||
-             instruction.vector * 2 == other_instruction.vector
-            if connection_point == instruction.from && connection_point == other_instruction.from
-              # if between_instruction_by_labels(between_labels)
-              puts "1 #{message}"
-              # end
+              BetweenInstruction.create(self, connection_point, outer)
+              next
             end
-            if connection_point == instruction.to && connection_point == other_instruction.to
-              puts "2 #{message}"
+
+            if instruction.vector == other_instruction.vector * 2
+              small = other_instruction
+              large = instruction
+            elsif instruction.vector * 2 == other_instruction.vector
+              small = instruction
+              large = other_instruction
+            else
+              small = large = nil
             end
-          end
 
-          # have same deltas
-          #   A B
-          # X A
-          if other_instruction.vector == instruction.vector
-            if instruction.to == other_instruction.from ||
-               instruction.from == other_instruction.to
+            if small
+              center = if small.from == large.from
+                         small.to
+                       elsif small.to == large.to
+                         small.from
+                       end
 
-              puts "3 #{message}"
+              if center
+                BetweenInstruction.create(self, center, large.labels)
+              end
             end
           end
         end
@@ -202,9 +222,7 @@ class LocationSpace
   def between_instruction_by_labels(labels)
     label_to_instructions.values.flatten.select do |instruction|
       if instruction.is_a?(BetweenInstruction)
-        if instruction.labels.sort == labels
-          return instruction
-        end
+        return instruction if instruction.labels.sort == labels
       end
     end
 
@@ -257,7 +275,6 @@ class LocationSpace
     # binding.irb
     if original_instructions.split("\n").sort == new_instructions.sort
       self.final_instructions = new_location_space.original_instructions
-      aliases_in_hidden_between_commands?
     else
       answer = new_location_space[alias_map[label] || label]
       self.final_instructions = new_location_space.final_instructions
@@ -338,6 +355,8 @@ class RelativeInstruction < Instruction
     #
     # New relative instruction A->X 0,+2
     # result: A->Y +5,+2
+    #
+    # TODO: Does this need to consider resolved instructions anymore??
     def stitch_up(new_instruction)
       location_space = new_instruction.location_space
 
@@ -475,10 +494,19 @@ class BetweenInstruction < Instruction
   attr_accessor :center, :outer
 
   def initialize(location_space, center, outer)
+    debugger if Set[:NHGTP, :MSJSS] == outer
+    outer = outer.to_set
+
+    binding.irb if center.nil?
+    binding.irb if outer.any?(&:nil?)
+
+    debugger unless outer.size == 2
+    debugger if outer.reduce(:==)
+
     super(location_space)
 
     self.center = center
-    self.outer = outer.to_set
+    self.outer = outer
   end
 
   def labels = [*outer.sort, center]
@@ -602,6 +630,11 @@ class BetweenInstruction < Instruction
 
       BetweenInstruction.new(nil, alias_map[center] || center, [a, c]).to_s
     else
+      binding.irb if center.nil?
+      binding.irb if outer.any?(&:nil?)
+
+      debugger unless c.is_a?(Symbol)
+
       "#{center} is between #{a} and #{c}"
     end
   end

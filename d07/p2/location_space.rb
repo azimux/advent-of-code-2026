@@ -1,4 +1,5 @@
 require_relative "vector"
+require_relative "array"
 
 class LocationSpace
   class << self
@@ -61,7 +62,7 @@ class LocationSpace
     instruction.labels.each do |label|
       next unless label_to_instructions.key?(label)
 
-      instructions = label_to_instructions[label]
+      # instructions = label_to_instructions[label]
       # instructions.delete(instruction)
 
       # puts "deleting #{instruction}"
@@ -104,39 +105,10 @@ class LocationSpace
   def [](label)
     answer = coordinates_of(label)
 
-    unless answer
-      alias_map = label_to_aliases.transform_values(&:max)
+    return answer if answer
 
-      new_instructions = []
-
-      label_to_location.each_pair do |label, location|
-        label = alias_map[label] || label
-        new_instructions << "#{label} is at #{location}"
-      end
-
-      label_to_instructions.each_value do |instructions|
-        instructions.each do |instruction|
-          new_instructions << instruction.to_s(alias_map)
-        end
-      end
-
-      new_instructions.uniq!
-
-      puts "retrying with #{new_instructions.size} instructions"
-
-      new_location_space = LocationSpace.parse(new_instructions.join("\n"))
-
-      # binding.irb
-      if original_instructions.split("\n").sort == new_instructions.sort
-        self.final_instructions = new_location_space.original_instructions
-        aliases_in_hidden_between_commands?
-      else
-        answer = new_location_space[alias_map[label] || label]
-        self.final_instructions = new_location_space.final_instructions
-      end
-    end
-
-    answer
+    create_all_missing_relative_instructions
+    look_for_answer_in_simplified_location_space(label)
   end
 
   def instructions_for_label(label) = label_to_instructions[label] || []
@@ -240,6 +212,59 @@ class LocationSpace
   end
 
   def all_instructions = label_to_instructions.values.flatten.map(&:to_s).uniq.sort
+
+  def create_all_missing_relative_instructions
+    labels = label_to_aliases.values.uniq.map(&:max)
+
+    labels.pairs do |a, b|
+      a_coords = coordinates_of(a)
+      next unless a_coords
+
+      b_coords = coordinates_of(b)
+      next unless b_coords
+
+      instructions = label_to_instructions[a].select { it.is_a?(RelativeInstruction) }
+
+      if instructions.none? { |instruction| instruction.labels.to_set == Set[a, b] }
+        vector = b_coords - a_coords
+        RelativeInstruction.create(self, a, vector, b)
+      end
+    end
+  end
+
+  def look_for_answer_in_simplified_location_space(label)
+    alias_map = label_to_aliases.transform_values(&:max)
+
+    new_instructions = []
+
+    label_to_location.each_pair do |label, location|
+      label = alias_map[label] || label
+      new_instructions << "#{label} is at #{location}"
+    end
+
+    label_to_instructions.each_value do |instructions|
+      instructions.each do |instruction|
+        new_instructions << instruction.to_s(alias_map)
+      end
+    end
+
+    new_instructions.uniq!
+
+    puts "retrying with #{new_instructions.size} instructions"
+
+    new_location_space = LocationSpace.parse(new_instructions.join("\n"))
+
+    # binding.irb
+    if original_instructions.split("\n").sort == new_instructions.sort
+      self.final_instructions = new_location_space.original_instructions
+      aliases_in_hidden_between_commands?
+    else
+      answer = new_location_space[alias_map[label] || label]
+      self.final_instructions = new_location_space.final_instructions
+    end
+
+    answer
+  end
 end
 
 class Instruction

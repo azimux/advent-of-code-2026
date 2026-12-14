@@ -35,13 +35,6 @@ LocationSpace.parse(
   :A, 1, 3,
   :B, 2, -3
 )
-
-LocationSpace.parse(
-  File.read("input.txt")
-).assert(
-  :SHOVEL, 10364, 15127
-)
-
 # ...D......
 # ........C.
 # .....B....
@@ -81,9 +74,9 @@ LocationSpace.parse(
     X is -1,3 from D
     B is at 5,2
   HERE
-).tap do |ls|
-  ls[:A]
-end.assert(:A, 2, 3)
+).assert(:A, 2, 3)
+
+LocationSpace.parse(File.read("input.txt")).assert(:SHOVEL, 10364, 15127)
 
 puts
 puts

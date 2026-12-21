@@ -30,7 +30,6 @@ class LocationSpace
 
           BetweenInstruction.create(location_space, center, [outer1, outer2])
         else
-          binding.irb
           raise "not sure how to parse #{instruction_text}"
         end
       end

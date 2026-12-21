@@ -1,14 +1,10 @@
 #!/usr/bin/env ruby
 
-require "simplecov"
-
-SimpleCov.start do
-  skip "spec/support"
-  skip "boot/"
-end
+Dir["support/**/*.rb"].each { require_relative it }
 
 require "debug"
 require_relative "test_suite"
+require_relative "pass_password_word_generator"
 
 def test_1
   assert_equal(10, 10)

@@ -158,6 +158,20 @@ class SubstringThunk < StringThunk
 end
 
 class PassPasswordWordGenerator
+  class GeneratorStringThunk < StringThunk
+    attr_accessor :generator_step_count
+
+    def initialize(generator_step_count)
+      self.generator_step_count = generator_step_count
+    end
+
+    def length = generator_step_count
+
+    def [](arg)
+      raise "wtf"
+    end
+  end
+
   attr_accessor :seed,
                 :password_start,
                 :password_end,

@@ -20,7 +20,7 @@ class CombinedStringThunk < StringThunk
   attr_accessor :strings
 
   def initialize(strings) = self.strings = strings
-  def length = strings.sum(&:length)
+  def length = @length ||= strings.sum(&:length)
 
   def [](arg)
     case arg
@@ -57,7 +57,12 @@ class CombinedStringThunk < StringThunk
   end
 
   def to_s = @to_s ||= strings.join
-  def <<(other) = strings << other
+
+  def <<(other)
+    @length += other.length if defined?(@length)
+
+    strings << other
+  end
 
   private
 
@@ -83,7 +88,7 @@ class ReversedStringThunk < StringThunk
   def initialize(string) = self.string = string
   def reverse = string
   def to_s = @to_s ||= string.to_s.reverse
-  def length = string.length
+  def length = @length ||= string.length
 
   def [](arg)
     case arg
@@ -111,7 +116,7 @@ class SubstringThunk < StringThunk
   end
 
   def to_s = @to_s ||= (i..j).map { string[it] }.join
-  def length = j - i + 1
+  def length = @length ||= j - i + 1
 
   def [](arg)
     case arg
@@ -163,5 +168,10 @@ class PassPasswordWordGenerator
     self.generator_step_count += 1
 
     generated_string << extension.reverse
+
+    if generator_step_count % 1000 == 0
+      puts "#{Time.now} adding extension #{generator_step_count}"
+      puts "#{Time.now} with size #{generated_string.size}"
+    end
   end
 end

@@ -61,7 +61,7 @@ class SubstringThunk
     self.j = j
   end
 
-  def to_s = string[i...j]
+  def to_s = string[i..j]
   def reverse = ReversedStringThunk.new(self)
   def length = j - i + 1
 

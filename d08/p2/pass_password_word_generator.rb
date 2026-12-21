@@ -1,4 +1,20 @@
 class StringThunk
+  # class << self
+  #   def new(...)
+  #     thunk = super
+  #
+  #     if thunk.size < 1000
+  #       thunk.to_s
+  #     else
+  #       thunk
+  #     end
+  #   end
+  #
+  #   def create(...)
+  #     Class.instance_method(:new).bind_call(self, ...)
+  #   end
+  # end
+
   def ==(other)
     if other.is_a?(String)
       to_s == other
@@ -22,12 +38,14 @@ class CombinedStringThunk < StringThunk
   def initialize(strings) = self.strings = strings
   def length = @length ||= strings.sum(&:length)
 
+  EMPTY_STRING = "".freeze
+
   def [](arg)
     case arg
     when Range
       i, j = arg.minmax
 
-      return "" if i.nil? && j.nil?
+      return EMPTY_STRING if i.nil? && j.nil?
 
       i_substring_index, i_offset = string_index_and_offset_for(i)
       j_substring_index, j_offset = string_index_and_offset_for(j)
@@ -56,7 +74,7 @@ class CombinedStringThunk < StringThunk
     end
   end
 
-  def to_s = @to_s ||= strings.join
+  def to_s = @to_s ||= strings.join.freeze
 
   def <<(other)
     @length += other.length if defined?(@length)
@@ -87,7 +105,7 @@ class ReversedStringThunk < StringThunk
 
   def initialize(string) = self.string = string
   def reverse = string
-  def to_s = @to_s ||= string.to_s.reverse
+  def to_s = @to_s ||= string.to_s.reverse.freeze
   def length = @length ||= string.length
 
   def [](arg)
@@ -115,7 +133,7 @@ class SubstringThunk < StringThunk
     self.j = j
   end
 
-  def to_s = @to_s ||= (i..j).map { string[it] }.join
+  def to_s = @to_s ||= (i..j).map { string[it] }.join.freeze
   def length = @length ||= j - i + 1
 
   def [](arg)
@@ -149,6 +167,7 @@ class PassPasswordWordGenerator
   def initialize(seed, password_start, password_length)
     self.password_start = password_start - 1
     self.password_end = password_start + password_length - 1
+    # self.generated_string = CombinedStringThunk.create([seed])
     self.generated_string = CombinedStringThunk.new([seed])
     self.generator_step_count = 0
   end
@@ -169,7 +188,7 @@ class PassPasswordWordGenerator
 
     generated_string << extension.reverse
 
-    if generator_step_count % 1000 == 0
+    if generator_step_count % 10_000 == 0
       puts "#{Time.now} adding extension #{generator_step_count}"
       puts "#{Time.now} with size #{generated_string.size}"
     end

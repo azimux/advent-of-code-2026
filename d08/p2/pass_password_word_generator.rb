@@ -50,6 +50,14 @@ class ReversedStringThunk
       raise ArgumentError, "not sure what to do with #{arg}"
     end
   end
+
+  def ==(other)
+    if other.is_a?(String)
+      to_s == other
+    else
+      super
+    end
+  end
 end
 
 class SubstringThunk
@@ -73,13 +81,17 @@ class SubstringThunk
       sub_i = arg.min + i
       sub_j = arg.max + i
 
+      # simplecov:disable
       raise "out of bounds!" if sub_j > j
+      # simplecov:enable
 
-      string[Range.new(sub_i, sub_j, exclude_end: arg.exclude_end?)]
+      string[Range.new(sub_i, sub_j, arg.exclude_end?)]
     when Integer
       string[arg + i]
     else
+      # simplecov:disable
       raise ArgumentError, "not sure what to do with #{arg}"
+      # simplecov:enable
     end
   end
 end

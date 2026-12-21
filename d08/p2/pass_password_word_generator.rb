@@ -11,6 +11,8 @@ class StringThunk
       # simplecov:enable
     end
   end
+
+  def reverse = ReversedStringThunk.new(self)
 end
 
 class CombinedStringThunk < StringThunk
@@ -54,6 +56,7 @@ class CombinedStringThunk < StringThunk
   end
 
   def to_s = strings.join
+  def <<(other) = strings << other
 
   private
 
@@ -108,7 +111,6 @@ class SubstringThunk < StringThunk
   end
 
   def to_s = string.to_s[i..j]
-  def reverse = ReversedStringThunk.new(self)
   def length = j - i + 1
 
   alias size length
@@ -138,8 +140,7 @@ class PassPasswordWordGenerator
   attr_accessor :seed,
                 :password_start,
                 :password_end,
-                :computed_char_chunks,
-                :computed_chars_length,
+                :generated_string,
                 :generator_step_count
 
   def initialize(seed, password_start, password_length)
@@ -147,52 +148,24 @@ class PassPasswordWordGenerator
 
     self.password_start = password_start - 1
     self.password_end = password_start + password_length - 1
-    self.computed_char_chunks ||= [seed]
-    self.computed_chars_length = seed.size
+    self.generated_string = CombinedStringThunk.new([seed])
     self.generator_step_count = 0
   end
 
   def word
-    extend! until computed_chars_length >= password_end
+    extend! until generated_string.length >= password_end
 
-    substring_at(password_start, password_end)
+    generated_string[password_start...password_end]
   end
 
   def extend!
     extension_start_index = generator_step_count
     extension_stop_index = extension_start_index + generator_step_count + 1
 
-    extension = substring_at(extension_start_index, extension_stop_index)
+    extension = generated_string[extension_start_index...extension_stop_index]
 
-    self.computed_chars_length += extension.length
     self.generator_step_count += 1
 
-    computed_char_chunks << extension.reverse
-  end
-
-  def substring_at(i, j)
-    length = j - i + 1
-
-    thunk = nil
-    thunk_index = 0
-    string_start_index = 0
-
-    loop do
-      thunk = computed_char_chunks[thunk_index]
-
-      break if string_start_index + thunk.size > i
-
-      string_start_index += thunk.size
-      thunk_index += 1
-    end
-
-    thunk_start_index = i - string_start_index
-    thunk_end_index = thunk_start_index + length
-
-    if thunk_end_index - thunk_start_index >= thunk.size
-      thunk = CombinedStringThunk.new(thunk, computed_char_chunks[thunk_index + 1])
-    end
-
-    SubstringThunk.new(thunk, thunk_start_index, thunk_end_index)
+    generated_string << extension.reverse
   end
 end

@@ -14,34 +14,62 @@ class StringThunk
 end
 
 class CombinedStringThunk < StringThunk
-  attr_accessor :first, :second
+  attr_accessor :strings
 
-  def initialize(first, second)
-    self.first = first
-    self.second = second
-  end
+  def initialize(strings) = self.strings = strings
+  def length = strings.sum(&:length)
 
   def [](arg)
     case arg
     when Range
-      min, max = arg.minmax
+      i, j = arg.minmax
 
-      if max >= first.length
-        first[arg]
-      elsif min >= first.length
-        second[min - first.length, max - first.length]
-      else
-        CombinedStringThunk.new(first[min..], second[...max])
+      return "" if i.nil? && j.nil?
+
+      i_substring_index, i_offset = string_index_and_offset_for(i)
+      j_substring_index, j_offset = string_index_and_offset_for(j)
+
+      relevant_strings = strings[i_substring_index..j_substring_index]
+
+      # simplecov:disable
+      case relevant_strings
+      # simplecov:enable
+      in first_string, *mid_strings, last_string
+        first_string = SubstringThunk.new(first_string, i - i_offset, first_string.length - 1)
+        last_string = SubstringThunk.new(last_string, 0, j - j_offset)
+
+        CombinedStringThunk.new([first_string, *mid_strings, last_string])
+      in [first_string]
+        SubstringThunk.new(first_string, i - i_offset, j - j_offset)
       end
     when Integer
-      if arg > first.size
-        second[arg - first.size]
-      else
-        first[arg]
-      end
+      string_index, offset = string_index_and_offset_for(arg)
+
+      strings[string_index][arg - offset]
     else
+      # simplecov:disable
       raise ArgumentError, "not sure what to do with #{arg}"
+      # simplecov:enable
     end
+  end
+
+  def to_s = strings.join
+
+  private
+
+  def string_index_and_offset_for(i)
+    elements_past = 0
+
+    strings.each.with_index do |string, string_index|
+      offset = elements_past
+      elements_past += string.length
+
+      return [string_index, offset] if elements_past > i
+    end
+
+    # simplecov:disable
+    raise "Couldn't find string index for element i"
+    # simplecov:enable
   end
 end
 

@@ -13,6 +13,7 @@ class StringThunk
   end
 
   def reverse = ReversedStringThunk.new(self)
+  def size = length
 end
 
 class CombinedStringThunk < StringThunk
@@ -55,7 +56,7 @@ class CombinedStringThunk < StringThunk
     end
   end
 
-  def to_s = strings.join
+  def to_s = @to_s ||= strings.join
   def <<(other) = strings << other
 
   private
@@ -81,9 +82,8 @@ class ReversedStringThunk < StringThunk
 
   def initialize(string) = self.string = string
   def reverse = string
-  def to_s = string.to_s.reverse
+  def to_s = @to_s ||= string.to_s.reverse
   def length = string.length
-  alias size length
 
   def [](arg)
     case arg
@@ -92,7 +92,7 @@ class ReversedStringThunk < StringThunk
 
       SubstringThunk.new(self, i, j)
     when Integer
-      string[-arg - 1]
+      string[size - 1 - arg]
     else
       # simplecov:disable
       raise ArgumentError, "not sure what to do with #{arg}"
@@ -110,10 +110,8 @@ class SubstringThunk < StringThunk
     self.j = j
   end
 
-  def to_s = string.to_s[i..j]
+  def to_s = @to_s ||= (i..j).map { string[it] }.join
   def length = j - i + 1
-
-  alias size length
 
   def [](arg)
     case arg
@@ -144,8 +142,6 @@ class PassPasswordWordGenerator
                 :generator_step_count
 
   def initialize(seed, password_start, password_length)
-    # password_start += 100_000_000_000_000
-
     self.password_start = password_start - 1
     self.password_end = password_start + password_length - 1
     self.generated_string = CombinedStringThunk.new([seed])

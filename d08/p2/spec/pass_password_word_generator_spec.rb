@@ -6,7 +6,7 @@ RSpec.describe PassPasswordWordGenerator do
   let(:password_start) { 60 }
   let(:password_length) { 8 }
 
-  it "generates the correct word", :focus do
+  it "generates the correct word" do
     expect(generator.word).to eq("dceacbed")
   end
 end

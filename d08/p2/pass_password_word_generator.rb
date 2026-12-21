@@ -1,5 +1,3 @@
-#!/usr/bin/env ruby
-
 class CombinedStringThunk
   attr_accessor :first, :second
 
@@ -148,13 +146,3 @@ class PassPasswordWordGenerator
     SubstringThunk.new(thunk, thunk_start_index, thunk_end_index)
   end
 end
-
-# input_filename = "input.txt"
-input_filename = "test_input.txt"
-input_data = File.read(input_filename).strip
-
-seed, start, length = input_data.scan(/: (.+)$/).flatten
-
-generator =  PassPasswordWordGenerator.new(seed, start.to_i, length.to_i)
-
-puts generator.word

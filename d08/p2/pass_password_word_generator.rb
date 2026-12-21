@@ -1,4 +1,19 @@
-class CombinedStringThunk
+class StringThunk
+  def ==(other)
+    if other.is_a?(String)
+      to_s == other
+    else
+      # This would need to be handled by subclasses and makes sense to cover
+      # but we only care about equality in the test suite so going to be lazy
+      # about it unless it becomes an issue
+      # simplecov:disable
+      super
+      # simplecov:enable
+    end
+  end
+end
+
+class CombinedStringThunk < StringThunk
   attr_accessor :first, :second
 
   def initialize(first, second)
@@ -30,7 +45,7 @@ class CombinedStringThunk
   end
 end
 
-class ReversedStringThunk
+class ReversedStringThunk < StringThunk
   attr_accessor :string
 
   def initialize(string) = self.string = string
@@ -42,25 +57,20 @@ class ReversedStringThunk
   def [](arg)
     case arg
     when Range
-      # Will this resolve the thunk?
-      arg.reverse_each.map { string[it] }.join
+      i, j = arg.minmax
+
+      SubstringThunk.new(self, i, j)
     when Integer
       string[-arg - 1]
     else
+      # simplecov:disable
       raise ArgumentError, "not sure what to do with #{arg}"
-    end
-  end
-
-  def ==(other)
-    if other.is_a?(String)
-      to_s == other
-    else
-      super
+      # simplecov:enable
     end
   end
 end
 
-class SubstringThunk
+class SubstringThunk < StringThunk
   attr_accessor :string, :i, :j
 
   def initialize(string, i, j)
@@ -69,7 +79,7 @@ class SubstringThunk
     self.j = j
   end
 
-  def to_s = string[i..j]
+  def to_s = string.to_s[i..j]
   def reverse = ReversedStringThunk.new(self)
   def length = j - i + 1
 

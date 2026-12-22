@@ -18,3 +18,4 @@ gem "ruby-prof"
 
 gem "pry"
 gem "pry-byebug"
+gem "vernier"

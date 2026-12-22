@@ -1,20 +1,4 @@
 class StringThunk
-  # class << self
-  #   def new(...)
-  #     thunk = super
-  #
-  #     if thunk.size < 1000
-  #       thunk.to_s
-  #     else
-  #       thunk
-  #     end
-  #   end
-  #
-  #   def create(...)
-  #     Class.instance_method(:new).bind_call(self, ...)
-  #   end
-  # end
-
   def ==(other)
     if other.is_a?(String)
       to_s == other
@@ -30,6 +14,25 @@ class StringThunk
 
   def reverse = ReversedStringThunk.new(self)
   def size = length
+end
+
+class SizedLazyStringThunk < StringThunk
+  attr_accessor :length, :block, :string
+
+  def initialize(length, &block)
+    self.length = length
+    self.block = block
+    self.string = nil
+  end
+
+  def [](...)
+    unless string
+      self.string = block.call
+      self.block = nil
+    end
+
+    string.[](...)
+  end
 end
 
 class CombinedStringThunk < StringThunk
@@ -84,20 +87,60 @@ class CombinedStringThunk < StringThunk
 
   private
 
-  def string_index_and_offset_for(i)
-    elements_past = 0
+  def string_index_and_offset_for(i, populate_bucket: false)
+    bucket = to_bucket(i)
+    start_from = checkpoints[bucket]
 
-    strings.each.with_index do |string, string_index|
+    start_from ||= if populate_bucket
+                     best_checkpoint_for(bucket)
+                   else
+                     string_index_and_offset_for(
+                       from_bucket(bucket),
+                       populate_bucket: true
+                     )
+                   end
+
+    string_index, elements_past = start_from
+
+    loop do
+      string = strings[string_index]
       offset = elements_past
       elements_past += string.length
 
-      return [string_index, offset] if elements_past > i
+      answer = [string_index, offset]
+
+      if elements_past > i
+        checkpoints[bucket] = answer if populate_bucket
+        return answer
+      end
+
+      string_index += 1
     end
 
     # simplecov:disable
     raise "Couldn't find string index for element i"
     # simplecov:enable
   end
+
+  def checkpoints = @checkpoints ||= { 0 => [0, 0] }
+
+  def best_checkpoint_for(bucket)
+    best = nil
+
+    checkpoints.each_pair do |key, answer|
+      break if key > bucket
+
+      best = answer
+    end
+
+    best
+  end
+
+  def to_bucket(i)
+    i.zero? ? 0 : Math.log10(i).floor
+  end
+
+  def from_bucket(bucket) = 10 ** bucket
 end
 
 class ReversedStringThunk < StringThunk
@@ -158,36 +201,23 @@ class SubstringThunk < StringThunk
 end
 
 class PassPasswordWordGenerator
-  class GeneratorStringThunk < StringThunk
-    attr_accessor :generator_step_count
-
-    def initialize(generator_step_count)
-      self.generator_step_count = generator_step_count
-    end
-
-    def length = generator_step_count
-
-    def [](arg)
-      raise "wtf"
-    end
-  end
-
   attr_accessor :seed,
                 :password_start,
                 :password_end,
                 :generated_string,
-                :generator_step_count
+                :generator_step_count,
+                :generated_char_count
 
   def initialize(seed, password_start, password_length)
     self.password_start = password_start - 1
     self.password_end = password_start + password_length - 1
-    # self.generated_string = CombinedStringThunk.create([seed])
+    self.generated_char_count = seed.size
     self.generated_string = CombinedStringThunk.new([seed])
     self.generator_step_count = 0
   end
 
   def word
-    extend! until generated_string.length >= password_end
+    extend! until generated_char_count >= password_end
 
     generated_string[password_start...password_end]
   end
@@ -196,15 +226,20 @@ class PassPasswordWordGenerator
     extension_start_index = generator_step_count
     extension_stop_index = extension_start_index + generator_step_count + 1
 
-    extension = generated_string[extension_start_index...extension_stop_index]
-
+    self.generated_char_count += generator_step_count
     self.generator_step_count += 1
 
-    generated_string << extension.reverse
-
-    if generator_step_count % 10_000 == 0
-      puts "#{Time.now} adding extension #{generator_step_count}"
-      puts "#{Time.now} with size #{generated_string.size}"
+    extension = SizedLazyStringThunk.new(generator_step_count) do
+      generated_string[extension_start_index...extension_stop_index].reverse
     end
+
+    generated_string << extension
+
+    # simplecov:disable
+    # if generator_step_count % 10_000 == 0
+    #   puts "#{Time.now} adding extension #{generator_step_count}"
+    #   puts "#{Time.now} with size #{generated_string.size}"
+    # end
+    # simplecov:enable
   end
 end

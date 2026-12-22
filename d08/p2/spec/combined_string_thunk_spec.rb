@@ -31,12 +31,7 @@ RSpec.describe CombinedStringThunk do
             0.upto(expected_string.size - 1) do |i|
               i.upto(expected_string.size - 1) do |j|
                 range = Range.new(i, j, exclude_end)
-                begin
-                  expect(thunk[range]).to eq(expected_string[range])
-                rescue Exception => e
-                  binding.irb
-                  raise
-                end
+                expect(thunk[range]).to eq(expected_string[range])
               end
             end
           end

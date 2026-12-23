@@ -1,7 +1,29 @@
 #!/usr/bin/env ruby
 
+class Mainboard
+  class << self
+    def parse(input_data)
+      rows = input_data.split.map do |row_text|
+        row_text.chars.map(&:to_sym)
+      end
+
+      new(rows)
+    end
+  end
+
+  attr_accessor :rows
+
+  def initialize(rows)
+    self.rows = rows
+  end
+
+  def to_s = rows.map(&:join).join("\n")
+end
+
 # input_filename = "input.txt"
 input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
-puts input_data
+mainboard = Mainboard.parse(input_data)
+
+puts mainboard

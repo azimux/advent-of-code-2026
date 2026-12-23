@@ -94,8 +94,28 @@ class Mainboard
 
     def trace? = value != :"#"
     def damaged_trace? = value == :"."
+    def resolved_trace? = trace? && !damaged_trace?
     def to_s = value.to_s
     def inspect = to_s
+    def time_to_print = positionless_milliseconds * position_factor
+
+    private
+
+    def position_factor
+      1 + y + (1000 * x)
+    end
+
+    def positionless_milliseconds
+      case value
+      when :| then 2
+      when :- then 3
+      when :F then 5
+      when :"7" then 7
+      when :L then 11
+      when :J then 13
+      else raise "unexpected #{value}"
+      end
+    end
   end
 
   attr_accessor :rows
@@ -110,6 +130,8 @@ class Mainboard
     self.rows = rows
 
     wire_up_cells!
+
+    attempt_to_resolve
   end
 
   def to_s = rows.map(&:join).join("\n")
@@ -144,6 +166,18 @@ class Mainboard
     count
   end
 
+  def time_to_print
+    time = 0
+
+    each_cell do |cell|
+      next unless cell.resolved_trace?
+
+      time += cell.time_to_print
+    end
+
+    time
+  end
+
   private
 
   def wire_up_cells!
@@ -161,11 +195,9 @@ class Mainboard
   end
 end
 
-# input_filename = "input.txt"
-input_filename = "test_input.txt"
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
 mainboard = Mainboard.new(input_data)
-mainboard.attempt_to_resolve
-
-puts mainboard
+puts mainboard.time_to_print

@@ -113,14 +113,20 @@ class Mainboard
   end
 
   def to_s = rows.map(&:join).join("\n")
-  def [](x, y) = rows[y]&.[](x)
+
+  def [](x, y)
+    return nil if x.negative? || y.negative?
+
+    rows[y]&.[](x)
+  end
+
   def each_cell = rows.each { |row| row.each { yield it } }
 
   def attempt_to_resolve
     previous_unresolved_count = unresolved_count
 
     loop do
-      each_cell(&:attempt_to_resolve)
+      each_cell { it.attempt_to_resolve if it.damaged_trace? }
       new_unresolved_count = unresolved_count
       break if previous_unresolved_count == new_unresolved_count
 

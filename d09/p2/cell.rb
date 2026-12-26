@@ -1,5 +1,7 @@
 class Mainboard
   class Cell
+    ALL_CONNECTED_VALUES = [:L, :|, :J, :F, :-, :"7",].freeze
+
     attr_accessor :value, :x, :y, :up, :down, :left, :right
 
     def initialize(value, x, y)
@@ -8,13 +10,41 @@ class Mainboard
       self.y = y
     end
 
-    def resolve_deterministic_traces
+    def known_connected_directions
       connects = []
 
       connects << :up if up.known_connects_down?
       connects << :right if right.known_connects_left?
       connects << :down if down.known_connects_up?
       connects << :left if left.known_connects_right?
+
+      connects
+    end
+
+    def non_connectable_directions
+      does_not_connect = []
+
+      does_not_connect << :up if up.known_does_not_connect_down?
+      does_not_connect << :right if right.known_does_not_connect_left?
+      does_not_connect << :down if down.known_does_not_connect_up?
+      does_not_connect << :left if left.known_does_not_connect_right?
+
+      does_not_connect
+    end
+
+    def invalid?
+      known_connected_directions.size > 2 || non_connectable_directions.size > 2
+    end
+
+    def connected_to_existing_circuit?
+      up.known_connects_down? ||
+        right.known_connects_left? ||
+        down.known_connects_up? ||
+        left.known_connects_right?
+    end
+
+    def resolve_deterministic_traces
+      connects = known_connected_directions
 
       if connects.size == 2
         self.value = case connects
@@ -28,12 +58,7 @@ class Mainboard
         return
       end
 
-      does_not_connect = []
-
-      does_not_connect << :up if up.known_does_not_connect_down?
-      does_not_connect << :right if right.known_does_not_connect_left?
-      does_not_connect << :down if down.known_does_not_connect_up?
-      does_not_connect << :left if left.known_does_not_connect_right?
+      does_not_connect = non_connectable_directions
 
       if does_not_connect.size == 2
         self.value = case does_not_connect
@@ -85,6 +110,15 @@ class Mainboard
     def to_s = value.to_s
     def inspect = to_s
     def time_to_print = positionless_milliseconds * position_factor
+
+    def each_possible_connected_value
+      binding.irb if known_connected_directions.size != 1
+      known_connected_directions => [direction]
+
+      possible_directions = ALL_CONNECTED_VALUES - [direction, *non_connectable_directions]
+
+      possible_directions.each { yield it }
+    end
 
     private
 

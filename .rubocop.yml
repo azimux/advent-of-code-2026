@@ -1,5 +1,5 @@
 AllCops:
-  TargetRubyVersion: 4.0
+  TargetRubyVersion: 4.1
   NewCops: enable
 
 inherit_gem:
@@ -27,4 +27,7 @@ Style/CombinableLoops:
   Enabled: false
 
 RSpec/DescribedClass:
+  Enabled: false
+
+Lint/NonLocalExitFromIterator:
   Enabled: false

@@ -2,9 +2,10 @@
 
 require_relative "mainboard"
 
-input_filename = "input.txt"
-# input_filename = "test_input.txt"
+# input_filename = "input.txt"
+input_filename = "test_input_small.txt"
 input_data = File.read(input_filename).strip
 
-mainboard = Mainboard.parse(input_data)
-puts mainboard.time_to_print
+mainboard = Mainboard.parse_fully_fixed_board(input_data)
+puts mainboard
+pp mainboard&.time_to_print

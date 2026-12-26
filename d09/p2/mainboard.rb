@@ -2,15 +2,20 @@ require_relative "cell"
 require_relative "nil"
 
 class Mainboard
+  class << self
+    def parse(input_data)
+      rows = input_data.split.map.with_index do |row_text, y|
+        row_text.chars.map.with_index do |char, x|
+          Cell.new(char.to_sym, x, y)
+        end
+      end
+
+      new(rows)
+    end
+  end
   attr_accessor :rows
 
-  def initialize(input_data)
-    rows = input_data.split.map.with_index do |row_text, y|
-      row_text.chars.map.with_index do |char, x|
-        Cell.new(char.to_sym, x, y)
-      end
-    end
-
+  def initialize(rows)
     self.rows = rows
 
     wire_up_cells!

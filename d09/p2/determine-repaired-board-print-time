@@ -6,5 +6,5 @@ input_filename = "input.txt"
 # input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
-mainboard = Mainboard.new(input_data)
+mainboard = Mainboard.parse(input_data)
 puts mainboard.time_to_print

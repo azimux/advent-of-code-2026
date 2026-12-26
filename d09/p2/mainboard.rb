@@ -19,7 +19,7 @@ class Mainboard
       self.y = y
     end
 
-    def attempt_to_resolve
+    def resolve_deterministic_traces
       connects = []
 
       connects << :up if up.known_connects_down?
@@ -129,7 +129,7 @@ class Mainboard
 
     wire_up_cells!
 
-    attempt_to_resolve
+    resolve_deterministic_traces
   end
 
   def to_s = rows.map(&:join).join("\n")
@@ -142,11 +142,11 @@ class Mainboard
 
   def each_cell = rows.each { |row| row.each { yield it } }
 
-  def attempt_to_resolve
+  def resolve_deterministic_traces
     previous_unresolved_count = unresolved_count
 
     loop do
-      each_cell { it.attempt_to_resolve if it.damaged_trace? }
+      each_cell { it.resolve_deterministic_traces if it.damaged_trace? }
       new_unresolved_count = unresolved_count
       break if previous_unresolved_count == new_unresolved_count
 

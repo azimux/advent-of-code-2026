@@ -14,21 +14,7 @@ class Mainboard
     end
 
     def parse_fully_fixed_board(input_data)
-      find_fully_fixed_board(parse(input_data))
-    end
-
-    private
-
-    def find_fully_fixed_board(board)
-      board.each_cheapest_connectable_damaged_trace do |cell|
-        cell.each_possible_connected_value do |value|
-          new_board = board.dup_with_cell_filled(value, cell.x, cell.y)
-          return if new_board.invalid?
-          return new_board if new_board.fully_repaired?
-
-          find_fully_fixed_board(new_board)
-        end
-      end
+      parse(input_data).find_fully_fixed_board
     end
   end
 
@@ -117,6 +103,18 @@ class Mainboard
     new_board.resolve_deterministic_traces
 
     new_board
+  end
+
+  def find_fully_fixed_board
+    each_cheapest_connectable_damaged_trace do |cell|
+      cell.each_possible_connected_value do |value|
+        new_board = dup_with_cell_filled(value, cell.x, cell.y)
+        return if new_board.invalid?
+        return new_board if new_board.fully_repaired?
+
+        new_board.find_fully_fixed_board
+      end
+    end
   end
 
   protected

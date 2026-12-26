@@ -1,0 +1,107 @@
+class Mainboard
+  class Cell
+    attr_accessor :value, :x, :y, :up, :down, :left, :right
+
+    def initialize(value, x, y)
+      self.value = value
+      self.x = x
+      self.y = y
+    end
+
+    def resolve_deterministic_traces
+      connects = []
+
+      connects << :up if up.known_connects_down?
+      connects << :right if right.known_connects_left?
+      connects << :down if down.known_connects_up?
+      connects << :left if left.known_connects_right?
+
+      if connects.size == 2
+        self.value = case connects
+                     in :up, :right then :L
+                     in :up, :down then :|
+                     in :up, :left then :J
+                     in :right, :down then :F
+                     in :right, :left then :-
+                     in :down, :left then :"7"
+                     end
+        return
+      end
+
+      does_not_connect = []
+
+      does_not_connect << :up if up.known_does_not_connect_down?
+      does_not_connect << :right if right.known_does_not_connect_left?
+      does_not_connect << :down if down.known_does_not_connect_up?
+      does_not_connect << :left if left.known_does_not_connect_right?
+
+      if does_not_connect.size == 2
+        self.value = case does_not_connect
+                     in :up, :right then :"7"
+                     in :up, :down then :-
+                     in :up, :left then :F
+                     in :right, :down then :J
+                     in :right, :left then :|
+                     in :down, :left then :L
+                     end
+      end
+    end
+
+    def known_connects_down?
+      value == :| || value == :F || value == :"7"
+    end
+
+    def known_connects_up?
+      value == :| || value == :L || value == :J
+    end
+
+    def known_connects_left?
+      value == :- || value == :"7" || value == :J
+    end
+
+    def known_connects_right?
+      value == :- || value == :L || value == :F
+    end
+
+    def known_does_not_connect_down?
+      value == :- || value == :J || value == :L || value == :"#"
+    end
+
+    def known_does_not_connect_up?
+      value == :- || value == :F || value == :"7" || value == :"#"
+    end
+
+    def known_does_not_connect_left?
+      value == :| || value == :L || value == :F || value == :"#"
+    end
+
+    def known_does_not_connect_right?
+      value == :| || value == :"7" || value == :J || value == :"#"
+    end
+
+    def trace? = value != :"#"
+    def damaged_trace? = value == :"."
+    def resolved_trace? = trace? && !damaged_trace?
+    def to_s = value.to_s
+    def inspect = to_s
+    def time_to_print = positionless_milliseconds * position_factor
+
+    private
+
+    def position_factor
+      1 + y + (1000 * x)
+    end
+
+    def positionless_milliseconds
+      case value
+      when :| then 2
+      when :- then 3
+      when :F then 5
+      when :"7" then 7
+      when :L then 11
+      when :J then 13
+      else raise "unexpected #{value}"
+      end
+    end
+  end
+end

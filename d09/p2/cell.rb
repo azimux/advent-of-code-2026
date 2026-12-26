@@ -1,6 +1,7 @@
 class Mainboard
   class Cell
     ALL_CONNECTED_VALUES = [:L, :|, :J, :F, :-, :"7",].freeze
+    ALL_DIRECTIONS = [:up, :right, :down, :left].freeze
 
     attr_accessor :value, :x, :y, :up, :down, :left, :right
 
@@ -19,6 +20,14 @@ class Mainboard
       connects << :left if left.known_connects_right?
 
       connects
+    end
+
+    def neighbors
+      known_connected_directions.map { send(it) }
+    end
+
+    def neighbor_from(exclude)
+      (neighbors - [exclude]).first
     end
 
     def non_connectable_directions
@@ -43,18 +52,22 @@ class Mainboard
         left.known_connects_right?
     end
 
+    def directions_to_value(directions)
+      case directions
+      in :up, :right then :L
+      in :up, :down then :|
+      in :up, :left then :J
+      in :right, :down then :F
+      in :right, :left then :-
+      in :down, :left then :"7"
+      end
+    end
+
     def resolve_deterministic_traces
       connects = known_connected_directions
 
       if connects.size == 2
-        self.value = case connects
-                     in :up, :right then :L
-                     in :up, :down then :|
-                     in :up, :left then :J
-                     in :right, :down then :F
-                     in :right, :left then :-
-                     in :down, :left then :"7"
-                     end
+        self.value = directions_to_value(connects)
         return
       end
 
@@ -104,6 +117,7 @@ class Mainboard
       value == :| || value == :"7" || value == :J || value == :"#"
     end
 
+    def obstruction? = value == :"#"
     def trace? = value != :"#"
     def damaged_trace? = value == :"."
     def resolved_trace? = trace? && !damaged_trace?
@@ -112,12 +126,13 @@ class Mainboard
     def time_to_print = positionless_milliseconds * position_factor
 
     def each_possible_connected_value
-      binding.irb if known_connected_directions.size != 1
       known_connected_directions => [direction]
 
-      possible_directions = ALL_CONNECTED_VALUES - [direction, *non_connectable_directions]
+      possible_other_directions = ALL_DIRECTIONS - [direction, *non_connectable_directions]
 
-      possible_directions.each { yield it }
+      possible_other_directions.each do |other_direction|
+        yield directions_to_value(ALL_DIRECTIONS & [direction, other_direction])
+      end
     end
 
     private

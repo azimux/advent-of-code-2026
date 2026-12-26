@@ -28,8 +28,8 @@ class Mainboard
     resolve_deterministic_traces
   end
 
-  def width = rows.first.size
-  def height = rows.size
+  def width = @width ||= rows.first.size
+  def height = @height ||= rows.size
   def invalid? = invalid
 
   def to_s = rows.map(&:join).join("\n")
@@ -47,12 +47,12 @@ class Mainboard
       0.upto(height - 1) do |y|
         cell = self[x, y]
 
+        next unless cell.damaged_trace?
+
         if cell.invalid?
           self.invalid = true
           return
         end
-
-        next unless cell.damaged_trace?
 
         yield cell if cell.connected_to_existing_circuit?
       end
@@ -101,23 +101,66 @@ class Mainboard
     new_board[x, y].value = value
     new_board.wire_up_cells!
     new_board.resolve_deterministic_traces
+    new_board.detect_invalid_circuit!(x, y)
 
     new_board
   end
 
+  def area = @area ||= width * height
+
+  def obstruction_count
+    return @obstruction_count if @obstruction_count
+
+    @obstruction_count = 0
+
+    each_cell { @obstruction_count += 1 if it.obstruction? }
+
+    @obstruction_count
+  end
+
   def find_fully_fixed_board
     each_cheapest_connectable_damaged_trace do |cell|
+      x = cell.x
+      y = cell.y
+
       cell.each_possible_connected_value do |value|
-        new_board = dup_with_cell_filled(value, cell.x, cell.y)
-        return if new_board.invalid?
+        new_board = dup_with_cell_filled(value, x, y)
+
+        break if new_board.invalid?
         return new_board if new_board.fully_repaired?
 
-        new_board.find_fully_fixed_board
+        fixed_board = new_board.find_fully_fixed_board
+        return fixed_board if fixed_board
       end
     end
+
+    nil
   end
 
   protected
+
+  def detect_invalid_circuit!(x, y)
+    length = 1
+
+    start = cell = self[x, y]
+
+    last = cell.neighbors.first
+
+    loop do
+      to = cell.neighbor_from(last)
+
+      return unless to
+      break if to == start
+
+      last = cell
+      cell = to
+      length += 1
+    end
+
+    if length < area - obstruction_count
+      self.invalid = true
+    end
+  end
 
   def wire_up_cells!
     rows.each do |row|

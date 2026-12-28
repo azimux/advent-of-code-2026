@@ -14,13 +14,14 @@ class Mainboard
     end
 
     def parse_fully_fixed_board(input_data)
-      parse(input_data).find_fully_fixed_board(true)
+      parse(input_data).find_fully_fixed_board
     end
   end
 
-  attr_accessor :rows, :invalid
+  attr_accessor :rows, :invalid, :damaged_traces
 
   def initialize(rows)
+    self.damaged_traces = Set.new
     self.rows = rows
 
     wire_up_cells!
@@ -45,21 +46,14 @@ class Mainboard
   def each_cheapest_connectable_damaged_trace
     raise "wtf" if invalid?
 
-    # attack here...
-    0.upto(width - 1) do |x|
-      0.upto(height - 1) do |y|
-        cell = self[x, y]
-
-        next unless cell.damaged_trace?
-
-        if cell.invalid?
-          self.invalid = true
-          return
-        end
-
-        # do we maybe want to prioritize stuff that forms a circuit to rule them out?
-        yield cell if cell.connected_to_existing_circuit?
+    damaged_traces.each do |cell|
+      if cell.invalid?
+        self.invalid = true
+        return
       end
+
+      # do we maybe want to prioritize stuff that forms a circuit to rule them out?
+      yield cell if cell.connected_to_existing_circuit?
     end
   end
 
@@ -69,7 +63,12 @@ class Mainboard
     previous_unresolved_count = unresolved_count
 
     loop do
-      each_cell { it.resolve_deterministic_traces if it.damaged_trace? }
+      damaged_traces.dup.each do |cell|
+        cell.resolve_deterministic_traces
+
+        damaged_traces.delete(cell) if !cell.damaged_trace?
+      end
+
       new_unresolved_count = unresolved_count
       break if previous_unresolved_count == new_unresolved_count
 
@@ -77,17 +76,8 @@ class Mainboard
     end
   end
 
-  def unresolved_count
-    count = 0
-
-    each_cell do |cell|
-      count += 1 if cell.damaged_trace?
-    end
-
-    count
-  end
-
-  def fully_repaired? = unresolved_count.zero?
+  def unresolved_count = damaged_traces.size
+  def fully_repaired? = damaged_traces.empty?
 
   def time_to_print
     time = 0
@@ -103,8 +93,10 @@ class Mainboard
 
   def dup_with_cell_filled(value, x, y)
     new_board = dup
+    new_board.damaged_traces = Set.new
     new_board.rows = rows.map { it.map(&:dup) }
-    new_board[x, y].value = value
+    cell_to_fill = new_board[x, y]
+    cell_to_fill.value = value
     new_board.wire_up_cells!
     new_board.resolve_deterministic_traces
     new_board.detect_invalid_circuit!(x, y)
@@ -124,18 +116,20 @@ class Mainboard
     @obstruction_count
   end
 
-  def find_fully_fixed_board(initial = false)
+  def find_fully_fixed_board(depth = 0)
     raise "wtf" if invalid?
 
     each_cheapest_connectable_damaged_trace do |cell|
       x = cell.x
       y = cell.y
 
+      puts "trying out #{x}, #{y}" if depth.zero?
+
       cell.each_possible_connected_value do |value|
         new_board = dup_with_cell_filled(value, x, y)
 
         if new_board.invalid?
-          if initial
+          if depth.zero?
             puts "#{Time.now} (#{x}, #{y}) cannot be #{value}"
           end
 
@@ -146,9 +140,11 @@ class Mainboard
 
         $i ||= 0
         $i += 1
-        puts "#{Time.now} traversing new board #{$i}" if $i % 100 == 0
+        if $i % 100 == 0
+          puts "#{Time.now} traversing new board #{$i} depth #{depth} for #{x}, #{y} unresolved #{unresolved_count}"
+        end
 
-        fixed_board = new_board.find_fully_fixed_board
+        fixed_board = new_board.find_fully_fixed_board(depth + 1)
         return fixed_board if fixed_board
       end
     end
@@ -193,6 +189,8 @@ class Mainboard
         cell.down = self[x, y + 1]
         cell.left = self[x - 1, y]
         cell.right = self[x + 1, y]
+
+        damaged_traces << cell if cell.damaged_trace?
       end
     end
   end

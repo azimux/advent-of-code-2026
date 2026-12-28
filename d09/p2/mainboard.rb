@@ -142,12 +142,20 @@ class Mainboard
     solutions = island_to_possible_solutions(island)
 
     if solutions.size == 1
-      set_values(solutions.first)
+      solution = solutions.first
+
+      if depth == 0
+        solution.each_pair do |(x, y), value|
+          puts "(#{x}, #{y}) must be #{value}"
+        end
+      end
+
+      set_values(solution)
 
       return nil if invalid?
       return self if fully_repaired?
 
-      return find_fully_fixed_board(depth + 1)
+      return find_fully_fixed_board(depth)
     else
       solutions.each do |solution|
         new_board = dup_with_cells_filled(solution)

@@ -14,7 +14,7 @@ class Mainboard
     end
 
     def parse_fully_fixed_board(input_data)
-      parse(input_data).find_fully_fixed_board
+      parse(input_data).find_fully_fixed_board(true)
     end
   end
 
@@ -43,6 +43,9 @@ class Mainboard
   def each_cell = rows.each { |row| row.each { yield it } }
 
   def each_cheapest_connectable_damaged_trace
+    raise "wtf" if invalid?
+
+    # attack here...
     0.upto(width - 1) do |x|
       0.upto(height - 1) do |y|
         cell = self[x, y]
@@ -54,12 +57,15 @@ class Mainboard
           return
         end
 
+        # do we maybe want to prioritize stuff that forms a circuit to rule them out?
         yield cell if cell.connected_to_existing_circuit?
       end
     end
   end
 
   def resolve_deterministic_traces
+    raise "wtf" if invalid?
+
     previous_unresolved_count = unresolved_count
 
     loop do
@@ -118,7 +124,9 @@ class Mainboard
     @obstruction_count
   end
 
-  def find_fully_fixed_board
+  def find_fully_fixed_board(initial = false)
+    raise "wtf" if invalid?
+
     each_cheapest_connectable_damaged_trace do |cell|
       x = cell.x
       y = cell.y
@@ -126,8 +134,19 @@ class Mainboard
       cell.each_possible_connected_value do |value|
         new_board = dup_with_cell_filled(value, x, y)
 
-        break if new_board.invalid?
+        if new_board.invalid?
+          if initial
+            puts "#{Time.now} (#{x}, #{y}) cannot be #{value}"
+          end
+
+          break
+        end
+
         return new_board if new_board.fully_repaired?
+
+        $i ||= 0
+        $i += 1
+        puts "#{Time.now} traversing new board #{$i}" if $i % 100 == 0
 
         fixed_board = new_board.find_fully_fixed_board
         return fixed_board if fixed_board
@@ -140,6 +159,8 @@ class Mainboard
   protected
 
   def detect_invalid_circuit!(x, y)
+    raise "wtf" if invalid?
+
     length = 1
 
     start = cell = self[x, y]

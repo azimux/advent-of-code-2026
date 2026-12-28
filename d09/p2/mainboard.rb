@@ -18,7 +18,7 @@ class Mainboard
     end
   end
 
-  attr_accessor :rows, :invalid, :damaged_traces
+  attr_accessor :rows, :invalid, :damaged_traces, :cell_to_island
 
   def initialize(rows)
     self.damaged_traces = Set.new
@@ -27,6 +27,8 @@ class Mainboard
     wire_up_cells!
 
     resolve_deterministic_traces
+
+    build_islands!
   end
 
   def width = @width ||= rows.first.size
@@ -45,15 +47,7 @@ class Mainboard
   def each_cell = rows.each { |row| row.each { yield it } }
 
   def each_damaged_trace
-    damaged_traces.each do |cell|
-      if cell.invalid?
-        self.invalid = true
-        return
-      end
-
-      # do we maybe want to prioritize stuff that forms a circuit to rule them out?
-      yield cell if cell.connected_to_existing_circuit?
-    end
+    damaged_traces.each { yield it }
   end
 
   def first_connected_damaged_trace = damaged_traces.find(&:connected_to_existing_circuit?)
@@ -92,20 +86,34 @@ class Mainboard
     time
   end
 
+  def set_values(coord_to_value)
+    coord_to_value.each_pair do |(x, y), value|
+      cell = self[x, y]
+      cell.value = value
+    end
+
+    resolve_deterministic_traces
+    build_islands!
+
+    unless invalid?
+      coord_to_value.each_key do |(x, y)|
+        detect_invalid_circuit!(x, y)
+      end
+    end
+  end
+
   def dup_with_cell_filled(value, x, y)
+    dup_with_cells_filled([x, y] => value)
+  end
+
+  def dup_with_cells_filled(coord_to_value)
     new_board = dup
     new_board.damaged_traces = Set.new
     new_board.rows = rows.map { it.map(&:dup) }
-    cell_to_fill = new_board[x, y]
-    cell_to_fill.value = value
 
     new_board.wire_up_cells!
 
-    new_board.resolve_deterministic_traces
-
-    unless new_board.invalid?
-      new_board.detect_invalid_circuit!(x, y)
-    end
+    new_board.set_values(coord_to_value)
 
     new_board
   end
@@ -123,40 +131,93 @@ class Mainboard
   end
 
   def find_fully_fixed_board(depth = 0)
-    cell = first_connected_damaged_trace
+    $i ||= 0
+    $i += 1
+    if $i % 100 == 0
+      puts "#{Time.now} traversing new board #{$i} depth #{depth} unresolved #{unresolved_count}"
+    end
 
-    x = cell.x
-    y = cell.y
+    island = islands.min_by(&:size)
 
-    puts "trying out #{x}, #{y}" if depth.zero?
+    solutions = island_to_possible_solutions(island)
 
-    cell.each_possible_connected_value do |value|
-      new_board = dup_with_cell_filled(value, x, y)
+    if solutions.size == 1
+      set_values(solutions.first)
 
-      if new_board.invalid?
-        if depth.zero?
-          puts "#{Time.now} (#{x}, #{y}) cannot be #{value}"
-        end
+      return nil if invalid?
+      return self if fully_repaired?
 
-        next
+      return find_fully_fixed_board(depth + 1)
+    else
+      solutions.each do |solution|
+        new_board = dup_with_cells_filled(solution)
+
+        next if new_board.invalid?
+        return new_board if new_board.fully_repaired?
+
+        fixed_board = new_board.find_fully_fixed_board(depth + 1)
+        return fixed_board if fixed_board
       end
-
-      return new_board if new_board.fully_repaired?
-
-      $i ||= 0
-      $i += 1
-      if $i % 100 == 0
-        puts "#{Time.now} traversing new board #{$i} depth #{depth} for #{x}, #{y} unresolved #{unresolved_count}"
-      end
-
-      fixed_board = new_board.find_fully_fixed_board(depth + 1)
-      return fixed_board if fixed_board
     end
 
     nil
   end
 
   protected
+
+  # disconnected_island is only valid for its x, y values not its cells!!!
+  def island_to_possible_solutions(disconnected_island)
+    solutions = []
+
+    now_filled = {}
+
+    disconnected_island.each do |disconnected_cell|
+      x = disconnected_cell.x
+      y = disconnected_cell.y
+
+      cell = self[x, y]
+
+      unless cell.damaged_trace?
+        now_filled[[x, y]] = cell.value
+      end
+    end
+
+    island = nil
+    disconnected_island.each do |disconnected_cell|
+      island = island_for(disconnected_cell.x, disconnected_cell.y)
+      break if island
+    end
+
+    unless island
+      return now_filled.empty? ? [] : [now_filled]
+    end
+
+    cell = island.find(&:connected_to_existing_circuit?)
+
+    x = cell.x
+    y = cell.y
+
+    new_island = island.dup
+    new_island.delete(cell)
+
+    cell.each_possible_connected_value do |value|
+      new_board = dup_with_cell_filled(value, x, y)
+
+      next if new_board.invalid?
+
+      if new_island.empty?
+        solutions << { [x, y] => new_board[x, y].value }
+      else
+        sub_solutions = new_board.island_to_possible_solutions(new_island)
+
+        sub_solutions.each do |sub_solution|
+          solutions << sub_solution.merge([x, y] => new_board[x, y].value)
+        end
+      end
+    end
+
+    solutions
+  end
 
   def detect_invalid_circuit!(x, y)
     length = 1
@@ -200,4 +261,32 @@ class Mainboard
       end
     end
   end
+
+  def island_for(x, y)
+    cell_to_island[self[x, y]]
+  end
+
+  def build_islands!
+    self.cell_to_island = {}
+
+    each_damaged_trace do |cell|
+      island = cell_to_island[cell] ||= Set[cell]
+
+      cell.damaged_trace_neighbors.each do |neighbor|
+        next unless cell_to_island.key?(neighbor)
+
+        other_island = cell_to_island[neighbor]
+
+        next if other_island == island
+
+        island.merge(other_island)
+
+        other_island.each do |cell_to_move|
+          cell_to_island[cell_to_move] = island
+        end
+      end
+    end
+  end
+
+  def islands = cell_to_island.values
 end

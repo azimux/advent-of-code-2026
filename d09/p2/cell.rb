@@ -22,6 +22,17 @@ class Mainboard
       connects
     end
 
+    def damaged_trace_neighbors
+      neighbors = []
+
+      neighbors << up if up&.damaged_trace?
+      neighbors << right if right&.damaged_trace?
+      neighbors << down if down&.damaged_trace?
+      neighbors << left if left&.damaged_trace?
+
+      neighbors
+    end
+
     def connected_neighbors
       known_connected_directions.map { send(it) }.compact
     end

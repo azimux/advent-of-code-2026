@@ -41,11 +41,10 @@ class Mainboard
     rows[y]&.[](x)
   end
 
+  def cells = rows.flatten
   def each_cell = rows.each { |row| row.each { yield it } }
 
   def each_damaged_trace
-    raise "wtf" if invalid?
-
     damaged_traces.each do |cell|
       if cell.invalid?
         self.invalid = true
@@ -60,8 +59,6 @@ class Mainboard
   def first_connected_damaged_trace = damaged_traces.find(&:connected_to_existing_circuit?)
 
   def resolve_deterministic_traces
-    raise "wtf" if invalid?
-
     previous_unresolved_count = unresolved_count
 
     loop do
@@ -76,6 +73,8 @@ class Mainboard
 
       previous_unresolved_count = new_unresolved_count
     end
+
+    self.invalid = damaged_traces.any?(&:invalid?)
   end
 
   def unresolved_count = damaged_traces.size
@@ -99,9 +98,14 @@ class Mainboard
     new_board.rows = rows.map { it.map(&:dup) }
     cell_to_fill = new_board[x, y]
     cell_to_fill.value = value
+
     new_board.wire_up_cells!
+
     new_board.resolve_deterministic_traces
-    new_board.detect_invalid_circuit!(x, y)
+
+    unless new_board.invalid?
+      new_board.detect_invalid_circuit!(x, y)
+    end
 
     new_board
   end
@@ -119,8 +123,6 @@ class Mainboard
   end
 
   def find_fully_fixed_board(depth = 0)
-    raise "wtf" if invalid?
-
     cell = first_connected_damaged_trace
 
     x = cell.x
@@ -157,20 +159,18 @@ class Mainboard
   protected
 
   def detect_invalid_circuit!(x, y)
-    raise "wtf" if invalid?
-
     length = 1
 
     start = cell = self[x, y]
 
-    neighbors = cell.neighbors
+    neighbors = cell.connected_neighbors
 
     return unless neighbors.size == 2
 
     last = neighbors.first
 
     loop do
-      to = cell.neighbor_from(last)
+      to = cell.connected_neighbor_from(last)
 
       return unless to
       break if to == start

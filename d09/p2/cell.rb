@@ -22,12 +22,12 @@ class Mainboard
       connects
     end
 
-    def neighbors
+    def connected_neighbors
       known_connected_directions.map { send(it) }.compact
     end
 
-    def neighbor_from(exclude)
-      (neighbors - [exclude]).first
+    def connected_neighbor_from(exclude)
+      (connected_neighbors - [exclude]).first
     end
 
     def non_connectable_directions
@@ -41,18 +41,10 @@ class Mainboard
       does_not_connect
     end
 
-    def invalid?(skip_neighbors: false)
-      i = known_connected_directions.size > 2 || non_connectable_directions.size > 2
-
-      return true if i
-
-      unless skip_neighbors
-        if neighbors.any? { it.invalid?(skip_neighbors: true) }
-          raise "wtf???"
-        end
+    def invalid?
+      if damaged_trace?
+        known_connected_directions.size > 2 || non_connectable_directions.size > 2
       end
-
-      false
     end
 
     def connected_to_existing_circuit?

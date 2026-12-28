@@ -43,7 +43,7 @@ class Mainboard
 
   def each_cell = rows.each { |row| row.each { yield it } }
 
-  def each_cheapest_connectable_damaged_trace
+  def each_damaged_trace
     raise "wtf" if invalid?
 
     damaged_traces.each do |cell|
@@ -56,6 +56,8 @@ class Mainboard
       yield cell if cell.connected_to_existing_circuit?
     end
   end
+
+  def first_connected_damaged_trace = damaged_traces.find(&:connected_to_existing_circuit?)
 
   def resolve_deterministic_traces
     raise "wtf" if invalid?
@@ -119,34 +121,34 @@ class Mainboard
   def find_fully_fixed_board(depth = 0)
     raise "wtf" if invalid?
 
-    each_cheapest_connectable_damaged_trace do |cell|
-      x = cell.x
-      y = cell.y
+    cell = first_connected_damaged_trace
 
-      puts "trying out #{x}, #{y}" if depth.zero?
+    x = cell.x
+    y = cell.y
 
-      cell.each_possible_connected_value do |value|
-        new_board = dup_with_cell_filled(value, x, y)
+    puts "trying out #{x}, #{y}" if depth.zero?
 
-        if new_board.invalid?
-          if depth.zero?
-            puts "#{Time.now} (#{x}, #{y}) cannot be #{value}"
-          end
+    cell.each_possible_connected_value do |value|
+      new_board = dup_with_cell_filled(value, x, y)
 
-          break
+      if new_board.invalid?
+        if depth.zero?
+          puts "#{Time.now} (#{x}, #{y}) cannot be #{value}"
         end
 
-        return new_board if new_board.fully_repaired?
-
-        $i ||= 0
-        $i += 1
-        if $i % 100 == 0
-          puts "#{Time.now} traversing new board #{$i} depth #{depth} for #{x}, #{y} unresolved #{unresolved_count}"
-        end
-
-        fixed_board = new_board.find_fully_fixed_board(depth + 1)
-        return fixed_board if fixed_board
+        next
       end
+
+      return new_board if new_board.fully_repaired?
+
+      $i ||= 0
+      $i += 1
+      if $i % 100 == 0
+        puts "#{Time.now} traversing new board #{$i} depth #{depth} for #{x}, #{y} unresolved #{unresolved_count}"
+      end
+
+      fixed_board = new_board.find_fully_fixed_board(depth + 1)
+      return fixed_board if fixed_board
     end
 
     nil
@@ -161,7 +163,11 @@ class Mainboard
 
     start = cell = self[x, y]
 
-    last = cell.neighbors.first
+    neighbors = cell.neighbors
+
+    return unless neighbors.size == 2
+
+    last = neighbors.first
 
     loop do
       to = cell.neighbor_from(last)

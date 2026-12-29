@@ -1,6 +1,8 @@
 class SolutionsRactor < Ractor
   class << self
     def new(filename)
+      filename = filename.gsub(/.txt\z/, ".dump")
+
       super do |filename|
         loop do
           case receive

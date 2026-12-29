@@ -1,5 +1,6 @@
 require_relative "cell"
 require_relative "nil"
+require_relative "array"
 require_relative "solutions_ractor"
 
 class Mainboard
@@ -30,11 +31,7 @@ class Mainboard
         end
       end
 
-      if board.fully_repaired?
-        board
-      else
-        board.find_fully_fixed_board
-      end
+      board.repair_board
     end
   end
 
@@ -162,102 +159,38 @@ class Mainboard
     @obstruction_count
   end
 
-  def find_fully_fixed_board(depth = 0)
-    $i ||= 0
-    if $i % 10 == 0
-      puts "#{Time.now} traversing new board #{$i} depth #{depth} unresolved #{unresolved_count}"
-    end
-    $i += 1
+  def repair_board
+    return self if fully_repaired?
 
     island_to_solutions = {}
 
     islands_to_process = islands.sort_by(&:size)
 
-    unless depth.zero?
-      islands_to_process = [islands_to_process.first]
-    end
-
     islands_to_process.each.with_index do |island, index|
-      if depth == 0
-        puts "working on island #{index} / #{islands_to_process.size}"
-      end
+      puts "working on island #{index} / #{islands_to_process.size}"
 
       solutions = island_to_possible_solutions(island)
 
       if solutions.size == 1
         solution = solutions.first
 
-        if depth == 0
-          solutions_ractor&.send(solution)
-        end
+        solutions_ractor&.send(solution)
 
         set_values(solution)
 
-        if invalid?
-          if depth == 0
-            binding.irb
-          end
-
-          return nil
-        end
+        raise "wtf" if invalid?
         return self if fully_repaired?
-      elsif depth.zero?
+      else
         island_to_solutions[island] = solutions
       end
     end
 
-    if island_to_solutions.empty?
-      if depth.zero?
-        binding.irb
-      end
-      return
-    end
-
-    solutions = island_to_solutions.to_a.min_by { |a| a.last.size }.last
-
-    candidates = []
-
-    solutions.each.with_index do |solution, index|
-      if index == solutions.size - 1
-        if depth == 0
-          puts "must be true:"
-          pp solution
-
-          solutions_ractor&.send(solution)
-          set_values(solution)
-
-          if invalid?
-            binding.irb
-            raise "wtf"
-          end
-          return self if fully_repaired?
-        end
-      end
-
-      new_board = dup_with_cells_filled(solution)
-
-      next if new_board.invalid?
+    island_to_solutions.values.each_combination do |solutions|
+      new_board = dup_with_cells_filled(solutions.inject(:merge))
       return new_board if new_board.fully_repaired?
-
-      fixed_board = new_board.find_fully_fixed_board(depth + 1)
-      return fixed_board if fixed_board
-
-      candidates << solution
     end
 
-    if depth == 0
-      if candidates.size == 1
-        puts "yay found a new solution!"
-        solutions_ractor&.send(candidates.first)
-      end
-    end
-
-    binding.irb
-
-    if depth.zero?
-      binding.irb
-      find_fully_fixed_board(1)
-    end
+    nil
   end
 
   protected

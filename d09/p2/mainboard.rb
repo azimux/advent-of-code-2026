@@ -254,7 +254,11 @@ class Mainboard
         sub_solutions = new_board.island_to_possible_solutions(new_island)
 
         sub_solutions.each do |sub_solution|
-          solutions << sub_solution.merge([x, y] => new_board[x, y].value)
+          test_board = new_board.dup_with_cells_filled(sub_solution)
+
+          unless test_board.invalid?
+            solutions << sub_solution.merge([x, y] => new_board[x, y].value)
+          end
         end
       end
     end

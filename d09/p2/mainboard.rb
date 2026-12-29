@@ -54,18 +54,7 @@ class Mainboard
   def width = @width ||= rows.first.size
   def height = @height ||= rows.size
   def invalid? = invalid
-
-  def to_s
-    rows.map.with_index do |row, row_index|
-      row.map.with_index do |cell, column_index|
-        if cell.obstruction? || (row_index + column_index).odd?
-          "\e[0;35m#{cell}\e[0m"
-        else
-          "\e[0;32m#{cell}\e[0m"
-        end
-      end
-    end.map(&:join).join("\n")
-  end
+  def to_s = rows.map(&:join).join("\n")
 
   def [](x, y)
     return nil if x.negative? || y.negative?

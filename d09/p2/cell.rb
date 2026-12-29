@@ -153,9 +153,13 @@ class Mainboard
     def trace? = value != :
     def damaged_trace? = value == :"."
     def resolved_trace? = trace? && !damaged_trace?
-    def to_s = value.to_s
     def inspect = to_s
     def time_to_print = positionless_milliseconds * position_factor
+
+    def to_s
+      color = obstruction? || (x + y).odd? ? 35 : 32
+      "\e[0;#{color}m#{value}\e[0m"
+    end
 
     def each_possible_connected_value
       known_connected_directions => [direction]

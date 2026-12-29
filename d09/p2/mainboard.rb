@@ -172,9 +172,13 @@ class Mainboard
 
     island_to_solutions = {}
 
-    islands_to_process = islands
+    islands_to_process = islands.sort_by(&:size)
 
-    islands_to_process.sort_by(&:size).each.with_index do |island, index|
+    unless depth.zero?
+      islands_to_process = [islands_to_process.first]
+    end
+
+    islands_to_process.each.with_index do |island, index|
       if depth == 0
         puts "working on island #{index} / #{islands_to_process.size}"
       end
@@ -190,51 +194,71 @@ class Mainboard
 
         set_values(solution)
 
-        return nil if invalid?
+        if invalid?
+          if depth == 0
+            binding.irb
+          end
+
+          return nil
+        end
         return self if fully_repaired?
-      else
+      elsif depth.zero?
         island_to_solutions[island] = solutions
       end
     end
 
-    island_to_solutions.each_value do |solutions|
-      candidates = []
+    if island_to_solutions.empty?
+      if depth.zero?
+        binding.irb
+      end
+      return
+    end
 
-      solutions.each.with_index do |solution, index|
-        puts "considering solution #{index} at depth #{depth}"
-        if index == solutions.size - 1
-          if depth == 0
-            puts "must be true:"
-            pp solution
+    solutions = island_to_solutions.to_a.min_by { |a| a.last.size }.last
 
-            solutions_ractor&.send(solution)
-            set_values(solution)
+    candidates = []
 
-            raise "wtf" if invalid?
-            return self if fully_repaired?
+    solutions.each.with_index do |solution, index|
+      if index == solutions.size - 1
+        if depth == 0
+          puts "must be true:"
+          pp solution
+
+          solutions_ractor&.send(solution)
+          set_values(solution)
+
+          if invalid?
+            binding.irb
+            raise "wtf"
           end
+          return self if fully_repaired?
         end
-
-        new_board = dup_with_cells_filled(solution)
-
-        next if new_board.invalid?
-        return new_board if new_board.fully_repaired?
-
-        fixed_board = new_board.find_fully_fixed_board(depth + 1)
-        return fixed_board if fixed_board
-
-        candidates << solution
       end
 
-      if depth == 0
-        if candidates.size == 1
-          puts "yay found a new solution!"
-          solutions_ractor&.send(solution)
-        end
+      new_board = dup_with_cells_filled(solution)
+
+      next if new_board.invalid?
+      return new_board if new_board.fully_repaired?
+
+      fixed_board = new_board.find_fully_fixed_board(depth + 1)
+      return fixed_board if fixed_board
+
+      candidates << solution
+    end
+
+    if depth == 0
+      if candidates.size == 1
+        puts "yay found a new solution!"
+        solutions_ractor&.send(candidates.first)
       end
     end
 
-    nil
+    binding.irb
+
+    if depth.zero?
+      binding.irb
+      find_fully_fixed_board(1)
+    end
   end
 
   protected
@@ -293,6 +317,7 @@ class Mainboard
     solutions
   end
 
+  # figure out if htis is triggering an invalid state hmmm....
   def detect_invalid_circuit!(x, y)
     length = 1
 

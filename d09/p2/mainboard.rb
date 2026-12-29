@@ -1,5 +1,6 @@
 require_relative "cell"
 require_relative "nil"
+require_relative "solutions_ractor"
 
 class Mainboard
   class << self
@@ -13,12 +14,31 @@ class Mainboard
       new(rows)
     end
 
-    def parse_fully_fixed_board(input_data)
-      parse(input_data).find_fully_fixed_board
+    def parse_fully_fixed_board(input_data, solutions_file = nil)
+      board = parse(input_data)
+
+      if solutions_file
+        board.solutions_ractor = SolutionsRactor.new(solutions_file)
+
+        port = Ractor::Port.new
+        board.solutions_ractor.send([:get_values, port])
+        values = port.receive
+
+        unless values.empty?
+          puts "setting #{values.size} values"
+          board.set_values(values)
+        end
+      end
+
+      if board.fully_repaired?
+        board
+      else
+        board.find_fully_fixed_board
+      end
     end
   end
 
-  attr_accessor :rows, :invalid, :damaged_traces, :cell_to_island
+  attr_accessor :rows, :invalid, :damaged_traces, :cell_to_island, :solutions_ractor
 
   def initialize(rows)
     self.damaged_traces = Set.new
@@ -87,10 +107,23 @@ class Mainboard
   end
 
   def set_values(coord_to_value)
+    changed = false
+
     coord_to_value.each_pair do |(x, y), value|
       cell = self[x, y]
-      cell.value = value
+
+      unless cell.damaged_trace?
+        binding.irb
+      end
+
+      if cell.value != value
+
+        cell.value = value
+        changed = true
+      end
     end
+
+    return unless changed
 
     resolve_deterministic_traces
     build_islands!
@@ -132,32 +165,56 @@ class Mainboard
 
   def find_fully_fixed_board(depth = 0)
     $i ||= 0
-    $i += 1
-    if $i % 100 == 0
+    if $i % 10 == 0
       puts "#{Time.now} traversing new board #{$i} depth #{depth} unresolved #{unresolved_count}"
     end
+    $i += 1
 
-    island = islands.min_by(&:size)
+    island_to_solutions = {}
 
-    solutions = island_to_possible_solutions(island)
+    islands_to_process = islands
 
-    if solutions.size == 1
-      solution = solutions.first
-
+    islands_to_process.sort_by(&:size).each.with_index do |island, index|
       if depth == 0
-        solution.each_pair do |(x, y), value|
-          puts "(#{x}, #{y}) must be #{value}"
-        end
+        puts "working on island #{index} / #{islands_to_process.size}"
       end
 
-      set_values(solution)
+      solutions = island_to_possible_solutions(island)
 
-      return nil if invalid?
-      return self if fully_repaired?
+      if solutions.size == 1
+        solution = solutions.first
 
-      return find_fully_fixed_board(depth)
-    else
-      solutions.each do |solution|
+        if depth == 0
+          solutions_ractor&.send(solution)
+        end
+
+        set_values(solution)
+
+        return nil if invalid?
+        return self if fully_repaired?
+      else
+        island_to_solutions[island] = solutions
+      end
+    end
+
+    island_to_solutions.each_value do |solutions|
+      candidates = []
+
+      solutions.each.with_index do |solution, index|
+        puts "considering solution #{index} at depth #{depth}"
+        if index == solutions.size - 1
+          if depth == 0
+            puts "must be true:"
+            pp solution
+
+            solutions_ractor&.send(solution)
+            set_values(solution)
+
+            raise "wtf" if invalid?
+            return self if fully_repaired?
+          end
+        end
+
         new_board = dup_with_cells_filled(solution)
 
         next if new_board.invalid?
@@ -165,6 +222,15 @@ class Mainboard
 
         fixed_board = new_board.find_fully_fixed_board(depth + 1)
         return fixed_board if fixed_board
+
+        candidates << solution
+      end
+
+      if depth == 0
+        if candidates.size == 1
+          puts "yay found a new solution!"
+          solutions_ractor&.send(solution)
+        end
       end
     end
 
@@ -296,5 +362,5 @@ class Mainboard
     end
   end
 
-  def islands = cell_to_island.values
+  def islands = cell_to_island.values.uniq
 end

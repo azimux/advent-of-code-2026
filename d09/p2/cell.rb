@@ -1,15 +1,34 @@
 class Mainboard
   class Cell
-    ALL_CONNECTED_VALUES = [:L, :|, :J, :F, :-, :"7",].freeze
+    class << self
+      def normalize_value(value)
+        value = value.to_sym
+
+        case value
+        when :L then :╚
+        when :| then :║
+        when :J then :╝
+        when :F then :╔
+        when :- then :═
+        when :"7" then :╗
+        when :"#" then :
+        else value
+        end
+      end
+    end
+
+    ALL_CONNECTED_VALUES = [:╚, :║, :╝, :╔, :═, :╗,].freeze
     ALL_DIRECTIONS = [:up, :right, :down, :left].freeze
 
     attr_accessor :value, :x, :y, :up, :down, :left, :right
 
     def initialize(value, x, y)
-      self.value = value
+      self.value = self.class.normalize_value(value)
       self.x = x
       self.y = y
     end
+
+    def normalize_value(value) = self.class.normalize_value(value)
 
     def known_connected_directions
       connects = []
@@ -67,12 +86,12 @@ class Mainboard
 
     def directions_to_value(directions)
       case directions
-      in :up, :right then :L
-      in :up, :down then :|
-      in :up, :left then :J
-      in :right, :down then :F
-      in :right, :left then :-
-      in :down, :left then :"7"
+      in :up, :right then :╚
+      in :up, :down then :║
+      in :up, :left then :╝
+      in :right, :down then :╔
+      in :right, :left then :═
+      in :down, :left then :╗
       end
     end
 
@@ -88,50 +107,50 @@ class Mainboard
 
       if does_not_connect.size == 2
         self.value = case does_not_connect
-                     in :up, :right then :"7"
-                     in :up, :down then :-
-                     in :up, :left then :F
-                     in :right, :down then :J
-                     in :right, :left then :|
-                     in :down, :left then :L
+                     in :up, :right then :╗
+                     in :up, :down then :═
+                     in :up, :left then :╔
+                     in :right, :down then :╝
+                     in :right, :left then :║
+                     in :down, :left then :╚
                      end
       end
     end
 
     def known_connects_down?
-      value == :| || value == :F || value == :"7"
+      value == :║ || value == :╔ || value == :╗
     end
 
     def known_connects_up?
-      value == :| || value == :L || value == :J
+      value == :║ || value == :╚ || value == :╝
     end
 
     def known_connects_left?
-      value == :- || value == :"7" || value == :J
+      value == :═ || value == :╗ || value == :╝
     end
 
     def known_connects_right?
-      value == :- || value == :L || value == :F
+      value == :═ || value == :╚ || value == :╔
     end
 
     def known_does_not_connect_down?
-      value == :- || value == :J || value == :L || value == :"#"
+      value == :═ || value == :╝ || value == :╚ || value == :
     end
 
     def known_does_not_connect_up?
-      value == :- || value == :F || value == :"7" || value == :"#"
+      value == :═ || value == :╔ || value == :╗ || value == :
     end
 
     def known_does_not_connect_left?
-      value == :| || value == :L || value == :F || value == :"#"
+      value == :║ || value == :╚ || value == :╔ || value == :
     end
 
     def known_does_not_connect_right?
-      value == :| || value == :"7" || value == :J || value == :"#"
+      value == :║ || value == :╗ || value == :╝ || value == :
     end
 
-    def obstruction? = value == :"#"
-    def trace? = value != :"#"
+    def obstruction? = value == :
+    def trace? = value != :
     def damaged_trace? = value == :"."
     def resolved_trace? = trace? && !damaged_trace?
     def to_s = value.to_s
@@ -156,12 +175,12 @@ class Mainboard
 
     def positionless_milliseconds
       case value
-      when :| then 2
-      when :- then 3
-      when :F then 5
-      when :"7" then 7
-      when :L then 11
-      when :J then 13
+      when :║ then 2
+      when :═ then 3
+      when :╔ then 5
+      when :╗ then 7
+      when :╚ then 11
+      when :╝ then 13
       else raise "unexpected #{value}"
       end
     end

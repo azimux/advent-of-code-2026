@@ -2,9 +2,9 @@
 
 require_relative "mainboard"
 
-# input_filename = "input.txt"
+input_filename = "input.txt"
 # input_filename = "test_input_small.txt"
-input_filename = "test_input_big.txt"
+# input_filename = "test_input_big.txt"
 # input_filename = "test_input1.txt"
 # input_filename = "test_input2.txt"
 input_data = File.read(input_filename).strip

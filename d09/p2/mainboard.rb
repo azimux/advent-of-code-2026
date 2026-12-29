@@ -51,7 +51,12 @@ class Mainboard
   def width = @width ||= rows.first.size
   def height = @height ||= rows.size
   def invalid? = invalid
-  def to_s = rows.map(&:join).join("\n")
+
+  def to_s(color: true)
+    rows.map do |row|
+      row.map { it.to_s(color:) }.join
+    end.join("\n")
+  end
 
   def [](x, y)
     return nil if x.negative? || y.negative?
@@ -185,7 +190,15 @@ class Mainboard
       end
     end
 
-    island_to_solutions.values.each_combination do |solutions|
+    solutions = island_to_solutions.values
+    binding.irb
+
+    current_attempt = 0
+    total_possible = solutions.map(&:size).inject(:*)
+
+    solutions.each_combination do |solutions|
+      puts "trying solution #{current_attempt += 1} of #{total_possible}"
+
       new_board = dup_with_cells_filled(solutions.inject(:merge))
       return new_board if new_board.fully_repaired?
     end

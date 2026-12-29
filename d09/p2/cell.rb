@@ -156,7 +156,7 @@ class Mainboard
     def inspect = to_s
     def time_to_print = positionless_milliseconds * position_factor
 
-    def to_s(color: true)
+    def to_s(color: false)
       if color
         color_code = obstruction? || (x + y).odd? ? 35 : 32
         "\e[0;#{color_code}m#{value}\e[0m"

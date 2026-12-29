@@ -12,7 +12,7 @@ class Mainboard
         end
       end
 
-      new(rows)
+      new(rows, main: true)
     end
 
     def parse_fully_fixed_board(input_data, solutions_file = nil)
@@ -35,9 +35,15 @@ class Mainboard
     end
   end
 
-  attr_accessor :rows, :invalid, :damaged_traces, :cell_to_island, :solutions_ractor
+  attr_accessor :rows,
+                :damaged_traces,
+                :cell_to_island,
+                :solutions_ractor,
+                :main,
+                :invalid
 
-  def initialize(rows)
+  def initialize(rows, main: false)
+    self.main = main
     self.damaged_traces = Set.new
     self.rows = rows
 
@@ -51,8 +57,9 @@ class Mainboard
   def width = @width ||= rows.first.size
   def height = @height ||= rows.size
   def invalid? = invalid
+  def main? = main
 
-  def to_s(color: true)
+  def to_s(color: false)
     rows.map do |row|
       row.map { it.to_s(color:) }.join
     end.join("\n")
@@ -80,7 +87,14 @@ class Mainboard
       damaged_traces.dup.each do |cell|
         cell.resolve_deterministic_traces
 
-        damaged_traces.delete(cell) if !cell.damaged_trace?
+        if !cell.damaged_trace?
+          damaged_traces.delete(cell)
+
+          if cell.connected_neighbors.size == 2
+            detect_invalid_circuit!(cell.x, cell.y)
+            return if invalid?
+          end
+        end
       end
 
       new_unresolved_count = unresolved_count
@@ -113,11 +127,8 @@ class Mainboard
     coord_to_value.each_pair do |(x, y), value|
       cell = self[x, y]
 
-      unless cell.damaged_trace?
-        binding.irb
-      end
-
       if cell.value != value
+        raise "wtf" unless cell.damaged_trace?
 
         cell.value = value
         changed = true
@@ -130,6 +141,7 @@ class Mainboard
     build_islands!
 
     unless invalid?
+
       coord_to_value.each_key do |(x, y)|
         detect_invalid_circuit!(x, y)
       end
@@ -150,6 +162,12 @@ class Mainboard
     new_board.set_values(coord_to_value)
 
     new_board
+  end
+
+  def dup
+    super.tap do |board|
+      board.main = false
+    end
   end
 
   def area = @area ||= width * height
@@ -191,7 +209,6 @@ class Mainboard
     end
 
     solutions = island_to_solutions.values
-    binding.irb
 
     current_attempt = 0
     total_possible = solutions.map(&:size).inject(:*)
@@ -266,7 +283,6 @@ class Mainboard
     solutions
   end
 
-  # figure out if htis is triggering an invalid state hmmm....
   def detect_invalid_circuit!(x, y)
     length = 1
 

@@ -28,10 +28,12 @@ class Mainboard
         unless values.empty?
           puts "setting #{values.size} values"
           board.set_values(values)
+
+          puts board.to_s(color: true)
         end
       end
 
-      board.repair_board
+      board.repair_board || board
     end
   end
 
@@ -183,6 +185,7 @@ class Mainboard
   end
 
   def repair_board
+    raise "wtf" unless main?
     return self if fully_repaired?
 
     island_to_solutions = {}
@@ -331,6 +334,8 @@ class Mainboard
   end
 
   def build_islands!
+    # return unless main?
+
     self.cell_to_island = {}
 
     each_damaged_trace do |cell|

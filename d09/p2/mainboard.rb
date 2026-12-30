@@ -233,24 +233,6 @@ class Mainboard
 
     return repair_board unless phase_1_completed
 
-    # unless phase > 1
-    #   puts "phase 1 complete!!"
-    #   puts "starting phase 2! Pointlessness!!"
-    #   self.phase = 2
-    # end
-
-    # solutions = island_to_solutions.values
-    #
-    # current_attempt = 0
-    # total_possible = solutions.map(&:size).inject(:*)
-    #
-    # solutions.each_combination do |solutions|
-    #   puts "trying solution #{current_attempt += 1} of #{total_possible}"
-    #
-    #   new_board = dup_with_cells_filled(solutions.inject(:merge))
-    #   return new_board if new_board.fully_repaired?
-    # end
-
     unless phase > 1
       puts "phase 1 complete!!"
       puts "starting phase 2: trying all possible boards from here"
@@ -267,15 +249,17 @@ class Mainboard
 
     cell = first_connected_damaged_trace
 
+    x = cell.x
+    y = cell.y
+
     cell.each_possible_connected_value do |value|
-      x = cell.x
-      y = cell.y
       new_board = dup_with_cell_filled(value, x, y)
 
       next if new_board.invalid?
       return new_board if new_board.fully_repaired?
 
-      new_board.find_fully_fixed_board
+      solution = new_board.find_fully_fixed_board
+      return solution if solution&.fully_repaired?
     end
 
     nil

@@ -28,7 +28,8 @@ class Mainboard
 
         unless values.empty?
           puts "setting #{values.size} values"
-          board.set_values(values)
+          board.set_values(values, skip_checks: true)
+          board.resolve_deterministic_traces
 
           puts board.to_s(color: true)
         end
@@ -54,12 +55,13 @@ class Mainboard
 
     wire_up_cells!
 
-    resolve_deterministic_traces
+    resolve_deterministic_traces if main?
   end
 
   def width = @width ||= rows.first.size
   def height = @height ||= rows.size
   def invalid? = invalid
+  def valid? = !invalid?
   def main? = main
 
   def to_s(color: false)
@@ -128,7 +130,7 @@ class Mainboard
     time
   end
 
-  def set_values(coord_to_value)
+  def set_values(coord_to_value, skip_checks: false)
     changed = false
 
     coord_to_value.each_pair do |(x, y), value|
@@ -144,9 +146,9 @@ class Mainboard
 
     return unless changed
 
-    resolve_deterministic_traces
+    resolve_deterministic_traces unless skip_checks
 
-    unless invalid?
+    if valid? && !skip_checks
       coord_to_value.each_key do |(x, y)|
         detect_invalid_circuit!(x, y)
       end
@@ -197,7 +199,7 @@ class Mainboard
     build_islands!
 
     unless phase > 0
-      puts "Starting phase 1!"
+      puts "Starting phase 1! Patch all islands that only have 1 solution"
       self.phase = 1
     end
 
@@ -231,26 +233,49 @@ class Mainboard
 
     return repair_board unless phase_1_completed
 
+    # unless phase > 1
+    #   puts "phase 1 complete!!"
+    #   puts "starting phase 2! Pointlessness!!"
+    #   self.phase = 2
+    # end
+
+    # solutions = island_to_solutions.values
+    #
+    # current_attempt = 0
+    # total_possible = solutions.map(&:size).inject(:*)
+    #
+    # solutions.each_combination do |solutions|
+    #   puts "trying solution #{current_attempt += 1} of #{total_possible}"
+    #
+    #   new_board = dup_with_cells_filled(solutions.inject(:merge))
+    #   return new_board if new_board.fully_repaired?
+    # end
+
     unless phase > 1
       puts "phase 1 complete!!"
-      puts "starting phase 2"
+      puts "starting phase 2: trying all possible boards from here"
       self.phase = 2
     end
 
-    island_to_solutions.each_pair do |island, solutions|
-      binding.irb if solutions.empty?
-    end
+    find_fully_fixed_board
+  end
 
-    solutions = island_to_solutions.values
+  def find_fully_fixed_board
+    $i ||= 0
+    $i += 1
+    puts "checking board number #{$i} with #{damaged_traces.size} damaged traces"
 
-    current_attempt = 0
-    total_possible = solutions.map(&:size).inject(:*)
+    cell = first_connected_damaged_trace
 
-    solutions.each_combination do |solutions|
-      puts "trying solution #{current_attempt += 1} of #{total_possible}"
+    cell.each_possible_connected_value do |value|
+      x = cell.x
+      y = cell.y
+      new_board = dup_with_cell_filled(value, x, y)
 
-      new_board = dup_with_cells_filled(solutions.inject(:merge))
+      next if new_board.invalid?
       return new_board if new_board.fully_repaired?
+
+      new_board.find_fully_fixed_board
     end
 
     nil

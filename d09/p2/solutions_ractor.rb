@@ -6,6 +6,8 @@ class SolutionsRactor < Ractor
       super do |filename|
         loop do
           case receive
+          in Integer => x, Integer => y, Symbol => value
+            write_values(filename, [x, y] => value)
           in Hash => values
             write_values(filename, values)
           in :get_values, port
@@ -25,6 +27,10 @@ class SolutionsRactor < Ractor
       end
     end
   end
+
+  def solution_found(x, y, value) = send([x, y, value].freeze)
+
+  private
 
   def write_values(filename, values)
     File.open(filename, "a") do |f|

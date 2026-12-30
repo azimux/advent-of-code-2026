@@ -12,5 +12,10 @@ input_data = File.read(input_filename).strip
 solutions_file = "solutions_for_#{input_filename}"
 
 mainboard = Mainboard.parse_fully_fixed_board(input_data, solutions_file)
-puts mainboard.to_s(color: true)
-pp mainboard&.time_to_print
+
+if mainboard
+  puts mainboard.to_s(color: true)
+  pp mainboard&.time_to_print
+else
+  pp mainboard
+end

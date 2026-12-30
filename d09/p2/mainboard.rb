@@ -33,7 +33,7 @@ class Mainboard
         end
       end
 
-      board.repair_board || board
+      board.repair_board
     end
   end
 
@@ -90,6 +90,10 @@ class Mainboard
         cell.resolve_deterministic_traces
 
         if !cell.damaged_trace?
+          if main?
+            solutions_ractor&.solution_found(cell.x, cell.y, cell.value)
+          end
+
           damaged_traces.delete(cell)
 
           if cell.connected_neighbors.size == 2

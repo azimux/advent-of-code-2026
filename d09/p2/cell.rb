@@ -41,6 +41,10 @@ class Mainboard
       connects
     end
 
+    def known_and_possible_neighbors
+      ALL_DIRECTIONS.select { send("known_connects_#{it}?") }.map { send(it) }
+    end
+
     def damaged_trace_neighbors
       neighbors = []
 
@@ -56,8 +60,8 @@ class Mainboard
       known_connected_directions.map { send(it) }.compact
     end
 
-    def connected_neighbor_from(exclude)
-      (connected_neighbors - [exclude]).first
+    def neighbor_from(exclude)
+      (known_and_possible_neighbors - [exclude]).first
     end
 
     def non_connectable_directions
@@ -166,13 +170,25 @@ class Mainboard
     end
 
     def each_possible_connected_value
-      known_connected_directions => [direction]
+      directions = known_connected_directions
+
+      return if directions.size != 1
+
+      direction = directions.first
 
       possible_other_directions = ALL_DIRECTIONS - [direction, *non_connectable_directions]
 
       possible_other_directions.each do |other_direction|
         yield directions_to_value(ALL_DIRECTIONS & [direction, other_direction])
       end
+    end
+
+    def possible_connected_values
+      result = []
+
+      each_possible_connected_value { result << it }
+
+      result
     end
 
     private

@@ -9,9 +9,7 @@ input_filename = "input.txt"
 # input_filename = "test_input2.txt"
 input_data = File.read(input_filename).strip
 
-solutions_file = "solutions_for_#{input_filename}"
-
-mainboard = Mainboard.parse_fully_fixed_board(input_data, solutions_file)
+mainboard = Mainboard.parse(input_data)
 
 if mainboard
   puts mainboard.to_s(color: true)

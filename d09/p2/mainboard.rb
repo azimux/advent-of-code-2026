@@ -1,6 +1,7 @@
+require_relative "array"
 require_relative "cell"
 require_relative "nil"
-require_relative "array"
+require_relative "set"
 require_relative "solutions_ractor"
 
 class Mainboard
@@ -42,9 +43,11 @@ class Mainboard
                 :cell_to_island,
                 :solutions_ractor,
                 :main,
-                :invalid
+                :invalid,
+                :phase
 
   def initialize(rows, main: false)
+    self.phase = 0
     self.main = main
     self.damaged_traces = Set.new
     self.rows = rows
@@ -52,8 +55,6 @@ class Mainboard
     wire_up_cells!
 
     resolve_deterministic_traces
-
-    build_islands!
   end
 
   def width = @width ||= rows.first.size
@@ -144,10 +145,8 @@ class Mainboard
     return unless changed
 
     resolve_deterministic_traces
-    build_islands!
 
     unless invalid?
-
       coord_to_value.each_key do |(x, y)|
         detect_invalid_circuit!(x, y)
       end
@@ -160,8 +159,6 @@ class Mainboard
 
   def dup_with_cells_filled(coord_to_value)
     new_board = dup
-    new_board.damaged_traces = Set.new
-    new_board.rows = rows.map { it.map(&:dup) }
 
     new_board.wire_up_cells!
 
@@ -171,8 +168,13 @@ class Mainboard
   end
 
   def dup
-    super.tap do |board|
-      board.main = false
+    super.tap do |new_board|
+      new_board.damaged_traces = Set.new
+      new_board.rows = rows.map { it.map(&:dup) }
+      new_board.main = false
+      new_board.solutions_ractor = nil
+      new_board.cell_to_island = nil
+      new_board.phase = nil
     end
   end
 
@@ -192,27 +194,51 @@ class Mainboard
     raise "wtf" unless main?
     return self if fully_repaired?
 
+    build_islands!
+
+    unless phase > 0
+      puts "Starting phase 1!"
+      self.phase = 1
+    end
+
     island_to_solutions = {}
 
     islands_to_process = islands.sort_by(&:size)
 
     islands_to_process.each.with_index do |island, index|
-      puts "working on island #{index} / #{islands_to_process.size}"
+      puts "construction solutions for island #{index} / #{islands_to_process.size}"
 
-      solutions = island_to_possible_solutions(island)
+      island_to_solutions[island] = island_to_possible_solutions(island)
+    end
+
+    phase_1_completed = true
+
+    island_to_solutions.each_value do |solutions|
+      raise "wtf" if solutions.empty?
 
       if solutions.size == 1
         solution = solutions.first
 
         solutions_ractor&.send(solution)
 
+        phase_1_completed = false
         set_values(solution)
 
         raise "wtf" if invalid?
         return self if fully_repaired?
-      else
-        island_to_solutions[island] = solutions
       end
+    end
+
+    return repair_board unless phase_1_completed
+
+    unless phase > 1
+      puts "phase 1 complete!!"
+      puts "starting phase 2"
+      self.phase = 2
+    end
+
+    island_to_solutions.each_pair do |island, solutions|
+      binding.irb if solutions.empty?
     end
 
     solutions = island_to_solutions.values
@@ -237,6 +263,7 @@ class Mainboard
     solutions = []
 
     now_filled = {}
+    cell_in_island = nil
 
     disconnected_island.each do |disconnected_cell|
       x = disconnected_cell.x
@@ -244,18 +271,18 @@ class Mainboard
 
       cell = self[x, y]
 
-      unless cell.damaged_trace?
+      if cell.damaged_trace?
+        cell_in_island ||= cell
+      else
         now_filled[[x, y]] = cell.value
       end
     end
 
     island = nil
-    disconnected_island.each do |disconnected_cell|
-      island = island_for(disconnected_cell.x, disconnected_cell.y)
-      break if island
-    end
 
-    unless island
+    if cell_in_island
+      island = island_for_xy(cell_in_island.x, cell_in_island.y)
+    else
       return now_filled.empty? ? [] : [now_filled]
     end
 
@@ -333,12 +360,8 @@ class Mainboard
     end
   end
 
-  def island_for(x, y)
-    cell_to_island[self[x, y]]
-  end
-
   def build_islands!
-    # return unless main?
+    raise "wtf!" unless main?
 
     self.cell_to_island = {}
 
@@ -359,6 +382,26 @@ class Mainboard
         end
       end
     end
+  end
+
+  def island_for_xy(x, y)
+    cell = self[x, y]
+
+    raise "wtf" unless cell.damaged_trace?
+
+    island = Set.new
+    to_process = Set[cell]
+
+    until to_process.empty?
+      cell = to_process.pop
+      island << cell
+
+      cell.damaged_trace_neighbors.each do |neighbor|
+        to_process << neighbor unless island.include?(neighbor)
+      end
+    end
+
+    island
   end
 
   def islands = cell_to_island.values.uniq

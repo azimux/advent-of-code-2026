@@ -18,3 +18,5 @@ regions.each.with_index do |region, i|
   puts
   puts
 end
+
+puts regions.map(&:minimum_instructions_to_move_all_robots_to_shelters).inject(:*)

@@ -38,14 +38,14 @@ class Region
     self.robots = []
     self.rows = height.times.map do |y|
       width.times.map do |x|
-        Location.new(x, y)
+        Location.new(self, x, y)
       end
     end
 
     time_crystals.each { self[it].time_crystal! }
     shelters.each { self[it].shelter! }
 
-    robots.each { add_robot(it) }
+    robots.each { add_robot(self[it]) }
   end
 
   def [](*args)
@@ -73,5 +73,9 @@ class Region
     end.join("\n")
   ensure
     @in_to_s = old_in_to_s
+  end
+
+  def minimum_instructions_to_move_all_robots_to_shelters
+    robots.sum(&:minimum_instructions_to_move_to_shelter)
   end
 end

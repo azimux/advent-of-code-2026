@@ -1,5 +1,8 @@
-require_relative "region/location"
 require_relative "vector"
+require_relative "array"
+
+require_relative "region/location"
+require_relative "region/robot"
 
 class Region
   ROBOT = :
@@ -45,35 +48,16 @@ class Region
     robots.each { add_robot(it) }
   end
 
-  def [](...)
-    x, y = to_xy(...)
+  def [](*args)
+    x, y = args.to_xy
 
     return nil if x.negative? || y.negative?
 
     rows[y]&.[](x)
   end
 
-  def add_robot(...) = robots << to_vector(...)
-
-  def robot_at?(*)
-    robots.include?(to_vector(*))
-  end
-
-  def to_xy(*args)
-    args = args.flatten
-
-    case args
-    in [Vector] then args.first.to_a
-    in Integer, Integer then args
-    end
-  end
-
-  def to_vector(*args)
-    case args.flatten
-    in [Vector] then args.first
-    in Integer => x, Integer => y then Vector[x, y]
-    end
-  end
+  def add_robot(...) = robots << Robot.new(self, ...)
+  def robot_at?(...) = robots.any? { it.at?(...) }
 
   def to_s
     return super if @in_to_s

@@ -2,12 +2,16 @@ class Vector
   class << self
     def [](x, y) = new(x, y)
   end
+
   attr_accessor :x, :y
 
   def initialize(x, y)
     self.x = x
     self.y = y
   end
+
+  def to_xy = to_a
+  def to_vector = self
 
   def deconstruct = [x, y]
   def deconstruct_keys(...) = { x:, y: }

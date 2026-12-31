@@ -3,8 +3,8 @@
 require_relative "region"
 require "debug"
 
-# input_filename = "input.txt"
-input_filename = "test_input.txt"
+input_filename = "input.txt"
+# input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
 regions = input_data.split(/^$/).map do |region_text_data|

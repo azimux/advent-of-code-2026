@@ -1,7 +1,20 @@
 #!/usr/bin/env ruby
 
+require_relative "region"
+require "debug"
+
 # input_filename = "input.txt"
 input_filename = "test_input.txt"
 input_data = File.read(input_filename).strip
 
-puts input_data
+regions = input_data.split(/^$/).map do |region_text_data|
+  Region.parse(region_text_data)
+end
+
+regions.each.with_index do |region, i|
+  puts "region #{i}:"
+  puts
+  puts region
+  puts
+  puts
+end

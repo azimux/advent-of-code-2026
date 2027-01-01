@@ -21,21 +21,21 @@ class Region
       width = rows.first.size
       height = rows.size
 
-      time_crystals = []
-      shelters = []
-      robots = []
+      time_crystal_coords = []
+      shelter_coords = []
+      robot_coords = []
 
       rows.each.with_index do |row_text, y|
         row_text.chars.map.with_index do |char, x|
           {
-            "#" => time_crystals,
-            "S" => shelters,
-            "@" => robots
+            "#" => time_crystal_coords,
+            "S" => shelter_coords,
+            "@" => robot_coords
           }[char]&.<<([x, y])
         end
       end
 
-      new(width, height, time_crystals:, shelters:, robots:)
+      new(width, height, time_crystal_coords:, shelter_coords:, robot_coords:)
     end
 
     def compute_min_instructions!(region)
@@ -63,11 +63,11 @@ class Region
         if existing_move_count.nil? || region.move_count < existing_move_count
           robot_state_to_move_count[current_robot_state] = region.move_count
 
-          ALL_DIRECTIONS.each do |direction|
-            if region.robots.any? { it.can_move?(direction) }
-              work_queue << region.dup_with_move(direction)
-            end
-          end
+          ALL_DIRECTIONS.select do |direction|
+            region.robots.any? { it.can_move?(direction) }
+          end.map { |direction| region.dup_with_move(direction) }.sort_by do |region|
+            region.robots.map(&:distance_to_shelter).sum
+          end.each { work_queue << it }
         end
       end
 
@@ -80,7 +80,7 @@ class Region
                 :move_count,
                 :winning_move_count
 
-  def initialize(width, height, time_crystals:, shelters:, robots:)
+  def initialize(width, height, time_crystal_coords:, shelter_coords:, robot_coords:)
     self.move_count = 0
     self.robots = []
     self.rows = height.times.map do |y|
@@ -89,10 +89,14 @@ class Region
       end
     end
 
-    time_crystals.each { self[it].time_crystal! }
-    shelters.each { self[it].shelter! }
+    time_crystal_coords.map { self[it] }.each(&:time_crystal!)
+    shelter_locations = shelter_coords.map { self[it] }.sort_by(&:x)
+    robot_locations = robot_coords.map { self[it] }.sort_by(&:x)
 
-    robots.each { add_robot(self[it]) }
+    shelter_locations.zip(robot_locations) do |shelter_location, robot_location|
+      shelter_location.shelter!
+      robots << Robot.new(self, robot_location, target_shelter: shelter_location)
+    end
   end
 
   def [](*args)
@@ -103,7 +107,6 @@ class Region
     rows[y]&.[](x)
   end
 
-  def add_robot(...) = robots << Robot.new(self, ...)
   def robot_at?(...) = robots.any? { it.at?(...) }
 
   def to_s

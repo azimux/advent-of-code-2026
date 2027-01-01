@@ -8,8 +8,14 @@ input_filename = "test_input.txt"
 # input_filename = "test1.txt"
 input_data = File.read(input_filename).strip
 
-regions = input_data.split("\n\n").map do |region_text_data|
-  Region.parse(region_text_data)
+min_instruction_lengths = []
+
+input_data.split("\n\n").map.with_index do |region_text_data, i|
+  region = Region.parse(region_text_data)
+
+  puts "processing region #{i + 1}"
+
+  min_instruction_lengths << region.min_moves_to_shelter_all_robots
 end
 
 # regions.each.with_index do |region, i|
@@ -20,4 +26,4 @@ end
 #   puts
 # end
 
-puts regions.map(&:min_moves_to_shelter_all_robots).inject(:*)
+puts min_instruction_lengths.inject(:*)

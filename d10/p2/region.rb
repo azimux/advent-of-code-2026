@@ -96,19 +96,18 @@ class Region
       return move_count
     end
 
-    ALL_DIRECTIONS.select do |direction|
-      robots.any? { it.can_move?(direction) }
-    end.map do |direction|
-      dup_with_move(direction)
-    end.select do |new_region|
-      new_region_state = new_region.robot_state
+    current_robot_state = robot_state
+    existing_move_count = robot_state_to_move_count[current_robot_state]
 
-      existing_move_count = robot_state_to_move_count[new_region_state]
+    if existing_move_count.nil? || move_count < existing_move_count
+      robot_state_to_move_count[current_robot_state] = move_count
 
-      if existing_move_count.nil? || new_region.move_count < existing_move_count
-        robot_state_to_move_count[new_region_state] = new_region.move_count
-      end
-    end.map(&:min_moves_to_shelter_all_robots).compact.min
+      ALL_DIRECTIONS.select do |direction|
+        robots.any? { it.can_move?(direction) }
+      end.map do |direction|
+        dup_with_move(direction)
+      end.map(&:min_moves_to_shelter_all_robots).compact.min
+    end
   end
 
   def dup_with_move(direction)

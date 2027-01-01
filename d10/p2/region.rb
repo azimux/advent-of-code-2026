@@ -7,6 +7,13 @@ require_relative "region/robot"
 class Region
   ROBOT = :
 
+  ALL_DIRECTIONS = [
+    DOWN = :down,
+    RIGHT = :right,
+    LEFT = :left,
+    UP = :up
+  ].freeze
+
   class << self
     def parse(input_data)
       rows = input_data.split
@@ -32,9 +39,11 @@ class Region
     end
   end
 
-  attr_accessor :rows, :robots
+  attr_accessor :rows, :robots, :move_count, :robot_state_to_move_count
 
   def initialize(width, height, time_crystals:, shelters:, robots:)
+    self.robot_state_to_move_count = {}
+    self.move_count = 0
     self.robots = []
     self.rows = height.times.map do |y|
       width.times.map do |x|
@@ -75,7 +84,40 @@ class Region
     @in_to_s = old_in_to_s
   end
 
-  def minimum_instructions_to_move_all_robots_to_shelters
-    robots.sum(&:minimum_instructions_to_move_to_shelter)
+  def min_moves_to_shelter_all_robots
+    pp robot_state
+
+    return move_count if all_robots_in_shelter?
+
+    ALL_DIRECTIONS.select do |direction|
+      robots.any? { it.can_move?(direction) }
+    end.map do |direction|
+      dup_with_move(direction)
+    end.select do |new_region|
+      new_region_state = new_region.robot_state
+
+      existing_move_count = robot_state_to_move_count[new_region_state]
+
+      if existing_move_count.nil? || new_region.move_count < existing_move_count
+        robot_state_to_move_count[new_region_state] = new_region.move_count
+      end
+    end.map(&:min_moves_to_shelter_all_robots).compact.min
   end
+
+  def dup_with_move(direction)
+    dup.tap do |new_region|
+      new_region.robots = robots.map do |robot|
+        if robot.can_move?(direction)
+          robot.dup.tap { it.move(direction) }
+        else
+          robot
+        end
+      end
+
+      new_region.move_count += 1
+    end
+  end
+
+  def robot_state = robots.map(&:to_xy).flatten
+  def all_robots_in_shelter? = robots.all?(&:in_shelter?)
 end

@@ -3,20 +3,21 @@
 require_relative "region"
 require "debug"
 
-input_filename = "input.txt"
+# input_filename = "input.txt"
 # input_filename = "test_input.txt"
+input_filename = "test1.txt"
 input_data = File.read(input_filename).strip
 
-regions = input_data.split(/^$/).map do |region_text_data|
+regions = input_data.split("\n\n").map do |region_text_data|
   Region.parse(region_text_data)
 end
 
-regions.each.with_index do |region, i|
-  puts "region #{i}:"
-  puts
-  puts region
-  puts
-  puts
-end
+# regions.each.with_index do |region, i|
+#   puts "region #{i}:"
+#   puts
+#   puts region
+#   puts
+#   puts
+# end
 
-puts regions.map(&:minimum_instructions_to_move_all_robots_to_shelters).inject(:*)
+puts regions.map(&:min_moves_to_shelter_all_robots).inject(:*)

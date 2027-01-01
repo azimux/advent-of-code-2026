@@ -17,17 +17,16 @@ class Region
     def time_crystal! = self.type = TIME_CRYSTAL
     def to_s = type
 
-    def can_move_to
-      [
-        region[x + 1, y],
-        region[x - 1, y],
-        region[x, y + 1],
-        region[x, y - 1]
-      ].compact.reject(&:time_crystal?).to_set
-    end
+    def can_move?(direction) = !send(direction).time_crystal?
+
+    def up = region[x, y - 1]
+    def right = region[x + 1, y]
+    def left = region[x - 1, y]
+    def down = region[x, y + 1]
 
     def time_crystal? = type == TIME_CRYSTAL
     def shelter? = type == SHELTER
     def to_vector = Vector[x, y]
+    def to_xy = [x, y]
   end
 end

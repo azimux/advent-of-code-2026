@@ -3,6 +3,7 @@ require_relative "array"
 
 require_relative "region/location"
 require_relative "region/robot"
+require_relative "non_immediate_wrapper"
 
 class Region
   ROBOT = :
@@ -39,10 +40,11 @@ class Region
     end
   end
 
-  attr_accessor :rows, :robots, :move_count, :robot_state_to_move_count
+  attr_accessor :rows, :robots, :move_count, :robot_state_to_move_count, :winning_move_count
 
   def initialize(width, height, time_crystals:, shelters:, robots:)
     self.robot_state_to_move_count = {}
+    self.winning_move_count = NonImmediateWrapper.new(nil)
     self.move_count = 0
     self.robots = []
     self.rows = height.times.map do |y|
@@ -85,9 +87,14 @@ class Region
   end
 
   def min_moves_to_shelter_all_robots
-    pp robot_state
+    unless winning_move_count.nil?
+      return nil if move_count >= winning_move_count
+    end
 
-    return move_count if all_robots_in_shelter?
+    if all_robots_in_shelter?
+      winning_move_count.update(move_count)
+      return move_count
+    end
 
     ALL_DIRECTIONS.select do |direction|
       robots.any? { it.can_move?(direction) }

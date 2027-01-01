@@ -3,7 +3,6 @@ require_relative "array"
 
 require_relative "region/location"
 require_relative "region/robot"
-require_relative "non_immediate_wrapper"
 
 class Region
   ROBOT = :
@@ -38,13 +37,50 @@ class Region
 
       new(width, height, time_crystals:, shelters:, robots:)
     end
+
+    def compute_min_instructions!(region)
+      winning_move_count = nil
+      robot_state_to_move_count = {}
+
+      work_queue = Queue.new
+      work_queue << region
+
+      until work_queue.empty?
+        region = work_queue.pop
+
+        unless winning_move_count.nil?
+          next if region.move_count >= winning_move_count
+        end
+
+        if region.all_robots_in_shelter?
+          winning_move_count = region.move_count
+          next
+        end
+
+        current_robot_state = region.robot_state
+        existing_move_count = robot_state_to_move_count[current_robot_state]
+
+        if existing_move_count.nil? || region.move_count < existing_move_count
+          robot_state_to_move_count[current_robot_state] = region.move_count
+
+          ALL_DIRECTIONS.each do |direction|
+            if region.robots.any? { it.can_move?(direction) }
+              work_queue << region.dup_with_move(direction)
+            end
+          end
+        end
+      end
+
+      winning_move_count
+    end
   end
 
-  attr_accessor :rows, :robots, :move_count, :robot_state_to_move_count, :winning_move_count
+  attr_accessor :rows,
+                :robots,
+                :move_count,
+                :winning_move_count
 
   def initialize(width, height, time_crystals:, shelters:, robots:)
-    self.robot_state_to_move_count = {}
-    self.winning_move_count = NonImmediateWrapper.new(nil)
     self.move_count = 0
     self.robots = []
     self.rows = height.times.map do |y|
@@ -86,29 +122,7 @@ class Region
     @in_to_s = old_in_to_s
   end
 
-  def min_moves_to_shelter_all_robots
-    unless winning_move_count.nil?
-      return nil if move_count >= winning_move_count
-    end
-
-    if all_robots_in_shelter?
-      winning_move_count.update(move_count)
-      return move_count
-    end
-
-    current_robot_state = robot_state
-    existing_move_count = robot_state_to_move_count[current_robot_state]
-
-    if existing_move_count.nil? || move_count < existing_move_count
-      robot_state_to_move_count[current_robot_state] = move_count
-
-      ALL_DIRECTIONS.select do |direction|
-        robots.any? { it.can_move?(direction) }
-      end.map do |direction|
-        dup_with_move(direction)
-      end.map(&:min_moves_to_shelter_all_robots).compact.min
-    end
-  end
+  def min_moves_to_shelter_all_robots = self.class.compute_min_instructions!(self)
 
   def dup_with_move(direction)
     dup.tap do |new_region|
